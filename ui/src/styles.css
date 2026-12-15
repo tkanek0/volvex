@@ -286,6 +286,8 @@ button.wide { width: 100%; }
 .modal label.check { flex-direction: row; align-items: center; gap: 8px; margin: 0; color: inherit; }
 .modal .row > .field { flex: 1; }
 .settings-pane > label.check { margin: 12px 12px 6px; }
+.settings-group { margin: 16px 12px 4px; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
+.settings-group:first-child { margin-top: 10px; }
 .section-actions { display: flex; gap: 8px; padding: 8px 12px 0; }
 .hint-label { cursor: help; text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
 .hint-popup {

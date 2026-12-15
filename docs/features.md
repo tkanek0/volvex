@@ -41,7 +41,7 @@ uv run volvex app --dev        # UI をソースから配信し，保存する�
 |---|---|
 | Audio | 音声の経路図（下図）．左が Volvex に入ってくる音（IN），右が Volvex が流す音（OUT），中央が Volvex の中．ノードでデバイスを選ぶ：Others' voice（会議が鳴るスピーカー．ループバックで取り込む），Your voice（マイク），To others（仮想マイク．Your voice と同じ高さに置き，間の線はまっすぐ．選べるのは仮想ケーブルの入口だけ．`""` = 自動検出．会議アプリで選ぶマイク（もう一端，例：CABLE Input → CABLE Output）は To others の名前にマウスを乗せると出る）．Agent voice から To you への線上のナイフスイッチ（AI の声を自分にも流すか．ON でレバーが線につながり，OFF で上がる．流す先は Others' voice のスピーカー）．デバイスの選択欄の既定値には実際のデバイス名が出る．各ノードは名前，レベルメーター（開いている間 0.1 秒ごと．Others' voice は聞き取り中だけ），デバイスの順に縦に並ぶ．図は欄の幅に合わせて縮む（横にスクロールしない）．線は流れているとき実線，止まっているとき灰色の点線，失敗しているとき赤の点線．下に警告と Refresh devices |
 | Transcript | Language（`ja` / `en` / `auto`），Style（`clean` / `verbatim`），Utterance gap（発話を区切る無音，秒） |
-| Behavior | Keyword（ON/OFF とキーワードの一覧．1 行に 1 語，× で削除，下の欄で追加），Periodic（ON/OFF と間隔，秒），Wait for pause（送る前に待つ発話の途切れ，秒），Back to Listen after（Auto で Talk に入るか AI が最後に話してから Listen に戻るまで，秒） |
+| Behavior | Sending trigger：Keyword（ON/OFF とキーワードの一覧．1 行に 1 語，× で削除，下の欄で追加），Periodic（ON/OFF と間隔，秒）．Timing：Wait for pause（送る前に待つ発話の途切れ，秒），Back to Listen after（Auto で Talk に入るか AI が最後に話してから Listen に戻るまで，秒） |
 | Talk | Voice，Speed，Test voice（自分のスピーカーだけで鳴る） |
 
 ```mermaid

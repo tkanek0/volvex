@@ -141,6 +141,7 @@ export const SettingsDialog = ({
 
   const behaviorSection = (
     <>
+      <h3 className="settings-group">Sending trigger</h3>
       <Check
         label="Keyword"
         hint="Send when one of these words is heard. English words match whole words only (“AI” does not match “said”)."
@@ -164,6 +165,10 @@ export const SettingsDialog = ({
             onCommit={(v) => setBehavior({ periodic_seconds: v })}
           />
         </div>
+        <span className="field" />
+      </div>
+      <h3 className="settings-group">Timing</h3>
+      <div className="row">
         <Field
           label="Wait for pause (s)"
           hint="After a trigger, send once nobody has spoken for this long, so that one message carries a whole turn. Send now does not wait."
@@ -176,8 +181,6 @@ export const SettingsDialog = ({
             onCommit={(v) => setBehavior({ pause_seconds: v })}
           />
         </Field>
-      </div>
-      <div className="row">
         <Field
           label="Back to Listen after (s)"
           hint="In Talk mode Auto, Talk ends this long after entering it or after the agent last spoke."
@@ -190,7 +193,6 @@ export const SettingsDialog = ({
             onCommit={(v) => setBehavior({ listen_after: v })}
           />
         </Field>
-        <span className="field" />
       </div>
     </>
   );
