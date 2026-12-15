@@ -45,7 +45,7 @@ def _cmd_app(args: argparse.Namespace) -> int:
     from volvex.app import run_app
 
     mode = "browser" if args.browser else "headless" if args.headless else "window"
-    return run_app(port=args.port, mode=mode)
+    return run_app(port=args.port, mode=mode, dev=args.dev)
 
 
 def _cmd_devices(_: argparse.Namespace) -> int:
@@ -180,6 +180,7 @@ def main() -> None:
     view = app.add_mutually_exclusive_group()
     view.add_argument("--browser", action="store_true", help="use the default browser")
     view.add_argument("--headless", action="store_true", help="only print the URL")
+    app.add_argument("--dev", action="store_true", help="serve the UI with hot reload (Vite)")
     app.set_defaults(func=_cmd_app)
 
     devices = sub.add_parser("devices", help="list speakers and microphones")

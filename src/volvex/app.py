@@ -2,23 +2,64 @@
 
 from __future__ import annotations
 
+import os
+import shutil
+import socket
+import subprocess
 import threading
 import time
 import webbrowser
+from pathlib import Path
 
 import uvicorn
 
 from volvex.config import load_config
 from volvex.server import create_app
 
+UI_ROOT = Path(__file__).resolve().parents[2] / "ui"
+_DEV_START_TIMEOUT = 30.0
 
-def run_app(port: int = 0, mode: str = "window") -> int:
+
+def _free_port() -> int:
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return int(probe.getsockname()[1])
+
+
+def _start_dev_ui(backend: str) -> tuple[subprocess.Popen[bytes], str]:
+    """Start the Vite dev server (hot reload) that forwards the UI's WebSocket to ``backend``.
+
+    Node runs Vite directly, not through npm, so that its PID is the server's own.
+    """
+    node = shutil.which("node")
+    vite = UI_ROOT / "node_modules" / "vite" / "bin" / "vite.js"
+    if node is None or not vite.exists():
+        raise RuntimeError("--dev needs Node.js and `npm install` in ui/")
+    port = _free_port()
+    process = subprocess.Popen(
+        [node, str(vite), "--host", "127.0.0.1", "--port", str(port), "--strictPort"],
+        cwd=UI_ROOT,
+        env={**os.environ, "VOLVEX_BACKEND": backend},
+    )
+    deadline = time.time() + _DEV_START_TIMEOUT
+    while time.time() < deadline and process.poll() is None:
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=0.5).close()
+            return process, f"http://127.0.0.1:{port}"
+        except OSError:
+            time.sleep(0.2)
+    process.terminate()
+    raise RuntimeError("the Vite dev server did not start")
+
+
+def run_app(port: int = 0, mode: str = "window", dev: bool = False) -> int:
     """Run Volvex until the window is closed (or Ctrl+C in browser/headless modes).
 
     Args:
         port: Port to bind on 127.0.0.1 (0 picks a free one).
         mode: ``window`` (pywebview), ``browser`` (default browser) or ``headless``
             (print the URL only).
+        dev: Serve the UI from its sources with hot reload (Vite) instead of ``ui/dist``.
 
     Returns:
         Process exit code.
@@ -36,10 +77,15 @@ def run_app(port: int = 0, mode: str = "window") -> int:
     bound_port = server.servers[0].sockets[0].getsockname()[1]
     base = f"http://127.0.0.1:{bound_port}"
     core.meetings.base_url = base
-    url = f"{base}/?t={ui_token}"
     print(f"Volvex running at {base} (settings: {config.path})", flush=True)
+    dev_ui: subprocess.Popen[bytes] | None = None
 
     try:
+        ui_base = base
+        if dev:
+            dev_ui, ui_base = _start_dev_ui(base)
+            print(f"UI hot reload at {ui_base}", flush=True)
+        url = f"{ui_base}/?t={ui_token}"
         if mode == "window":
             import webview
 
@@ -54,7 +100,12 @@ def run_app(port: int = 0, mode: str = "window") -> int:
                 thread.join(timeout=0.5)
     except KeyboardInterrupt:
         pass
+    except RuntimeError as exc:
+        print(f"Could not start: {exc}", flush=True)
+        return 1
     finally:
+        if dev_ui is not None:
+            dev_ui.terminate()
         core.shutdown()
         server.should_exit = True
         thread.join(timeout=5)

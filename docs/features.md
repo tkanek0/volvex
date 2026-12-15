@@ -7,6 +7,7 @@ uv run volvex app              # Volvex のウィンドウを開く
 uv run volvex app --browser    # 同じ UI を既定のブラウザで開く
 uv run volvex app --headless   # URL を表示するだけ
 uv run volvex app --port 8765  # 待ち受けるポート（既定は空いているもの）
+uv run volvex app --dev        # UI をソースから配信し，保存するとすぐ反映（開発用．Node.js と ui/ の npm install が必要）
 ```
 
 ### 画面

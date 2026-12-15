@@ -80,6 +80,7 @@ Using VOICEVOX voices requires a credit such as `VOICEVOX:四国めたん` (show
 ```sh
 uv run volvex app              # open the Volvex window
 uv run volvex app --browser    # same UI in the default browser
+uv run volvex app --dev        # development: the UI reloads as you edit ui/src
 ```
 
 1. **New meeting**: title, record folder (root) and agent. Listening starts with the meeting
