@@ -135,10 +135,10 @@ export const App = () => {
       </div>
       <footer className="statusbar">
         <span>
-          Meeting audio: <b>{state.audio?.speaker || "default speaker"}</b>
+          Others' voice: <b>{state.audio?.speaker || "default speaker"}</b>
         </span>
         <span>
-          Mic: <b>{state.audio?.mic || "default microphone"}</b>
+          Your voice: <b>{state.audio?.mic || "default microphone"}</b>
         </span>
         <span>
           Language: <b>{state.audio?.language ?? "—"}</b>

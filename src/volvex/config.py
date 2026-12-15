@@ -74,11 +74,8 @@ speed = 1.0
 # Substring of the virtual microphone the meeting hears ("" = find "CABLE Input" or
 # "BlackHole"). Set the meeting app's microphone to its other end.
 output = ""
-# Send your microphone to the meeting through the virtual microphone (false = muted).
-mic_to_meeting = true
-# Also play the voice on your own speaker / headphones.
+# Also play the voice to you, on the speaker of [audio] speaker.
 monitor = true
-monitor_device = ""  # "" = default speaker
 dir = ""  # "" = ~/.volvex/voicevox
 
 [voice.readings]
@@ -194,9 +191,7 @@ class VoiceConfig:
         style_id: VOICEVOX voice.
         speed: Speaking rate (1.0 = normal).
         output: Substring of the virtual microphone ("" = auto-detect).
-        mic_to_meeting: Mix the user's microphone into the virtual microphone.
-        monitor: Also play on the user's speaker.
-        monitor_device: Substring of that speaker ("" = default).
+        monitor: Also play on the user's speaker (the one in ``AudioConfig.speaker``).
         dir: VOICEVOX files ("" = ``~/.volvex/voicevox``).
         readings: Word replacements applied before synthesis.
     """
@@ -204,9 +199,7 @@ class VoiceConfig:
     style_id: int = 2
     speed: float = 1.0
     output: str = ""
-    mic_to_meeting: bool = True
     monitor: bool = True
-    monitor_device: str = ""
     dir: str = ""
     readings: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_READINGS))
 

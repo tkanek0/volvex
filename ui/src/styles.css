@@ -305,8 +305,9 @@ button.wide { width: 100%; }
   pointer-events: none;
 }
 /* ---- audio route ---- */
-.route { position: relative; width: 590px; height: 316px; margin: 12px 12px 4px; }
-.route-wires { position: absolute; inset: 0; pointer-events: none; }
+.route-fit { margin: 12px 12px 4px; overflow: hidden; }
+.route { position: relative; transform-origin: 0 0; }
+.route-wires { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
 .wire { fill: none; stroke-width: 2; }
 .wire.on { stroke: var(--accent); }
 .wire.off { stroke: var(--border); stroke-dasharray: 4 4; }
@@ -315,9 +316,17 @@ button.wide { width: 100%; }
 .mixer.on { stroke: var(--accent); }
 .mixer.error { stroke: var(--danger); }
 .mixer-label { fill: var(--muted); font-size: 14px; }
+.route-switch { pointer-events: all; cursor: pointer; outline: none; }
+.switch-hit { fill: transparent; }
+.switch-lever { stroke: var(--muted); stroke-width: 3; stroke-linecap: round; transition: transform 0.15s; }
+.route-switch.on .switch-lever { stroke: var(--accent); }
+.switch-contact { fill: var(--panel-2); stroke: var(--muted); stroke-width: 2; }
+.route-switch.on .switch-contact { stroke: var(--accent); }
+.route-switch:focus-visible .switch-hit { stroke: var(--muted); stroke-dasharray: 2 2; }
 .route-node {
   position: absolute;
-  width: 200px;
+  width: 160px;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -326,12 +335,12 @@ button.wide { width: 100%; }
   border-radius: 6px;
   background: var(--panel-2);
 }
-.route-node-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 18px; }
+.route-node .hint-label { white-space: nowrap; align-self: flex-start; }
 .route-node select { width: 100%; }
 .route-note { color: var(--muted); font-size: 12px; }
-.route-app { position: absolute; }
-.route-chip { position: absolute; padding: 1px 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-size: 12px; }
-.meter { width: 60px; height: 6px; border-radius: 3px; background: var(--bg); overflow: hidden; flex-shrink: 0; }
+.route-column { position: absolute; top: 0; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; white-space: nowrap; }
+.route-device { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meter { display: block; height: 6px; border-radius: 3px; background: var(--bg); overflow: hidden; }
 .meter > span { display: block; height: 100%; background: #6cc28a; }
 .word-list { margin: 0 12px 4px; border: 1px solid var(--border); border-radius: 6px; }
 .word-rows { max-height: 180px; overflow: auto; }

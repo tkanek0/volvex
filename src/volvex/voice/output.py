@@ -20,7 +20,7 @@ TEST_TEXT = "こんにちは。ボルベックスの音声テストです。"
 
 def is_virtual(name: str) -> bool:
     """Whether a device name looks like either end of a virtual audio cable."""
-    return any(hint in name.casefold() for hint in ("cable", "blackhole"))
+    return any(hint in name.casefold() for hint in ("vb-audio", "cable", "blackhole"))
 
 
 def _find_speaker(name: str) -> Any:
@@ -85,8 +85,6 @@ class VoiceOutput:
                 "speed": voice.speed,
                 "output": voice.output,
                 "monitor": voice.monitor,
-                "monitor_device": voice.monitor_device,
-                "mic_to_meeting": voice.mic_to_meeting,
             },
             "credit": self.credit(),
             "route": {
@@ -140,7 +138,6 @@ class VoiceOutput:
             monitor = self._monitor_device() if self._config.voice.monitor else None
             if monitor is not None and monitor.id == output.id:
                 monitor = None
-            self.router.mic_to_meeting = self._config.voice.mic_to_meeting
             self.router.start(output, mic, monitor)
             self._route_devices = {
                 name: str(device.name)
@@ -180,25 +177,22 @@ class VoiceOutput:
         """Change and persist voice settings; a device change reopens the audio route.
 
         Args:
-            values: Any of style_id, speed, output, monitor, monitor_device, mic_to_meeting.
+            values: Any of style_id, speed, output, monitor.
         """
         voice = self._config.voice
-        before = (voice.output, voice.monitor, voice.monitor_device)
+        before = (voice.output, voice.monitor)
         if "style_id" in values:
             voice.style_id = int(values["style_id"])
         if "speed" in values:
             voice.speed = min(2.0, max(0.5, float(values["speed"])))
-        for key in ("output", "monitor_device"):
-            if key in values:
-                setattr(voice, key, str(values[key]))
-        for key in ("monitor", "mic_to_meeting"):
-            if key in values:
-                setattr(voice, key, bool(values[key]))
-        self.router.mic_to_meeting = voice.mic_to_meeting
-        keys = ("style_id", "speed", "output", "monitor", "monitor_device", "mic_to_meeting")
+        if "output" in values:
+            voice.output = str(values["output"])
+        if "monitor" in values:
+            voice.monitor = bool(values["monitor"])
+        keys = ("style_id", "speed", "output", "monitor")
         save_section(self._config, "voice", {key: getattr(voice, key) for key in keys})
         self._emit(self.state())
-        if (voice.output, voice.monitor, voice.monitor_device) != before:
+        if (voice.output, voice.monitor) != before:
             self.restart_route()
 
     # ---- internals ---------------------------------------------------------------------
@@ -239,9 +233,10 @@ class VoiceOutput:
         return None
 
     def _monitor_device(self) -> Any:
+        """The user's own speaker: the one the meeting plays on (``[audio] speaker``)."""
         import soundcard as sc
 
-        name = self._config.voice.monitor_device
+        name = self._config.audio.speaker
         return (_find_speaker(name) if name else None) or sc.default_speaker()
 
     def _error_notice(self, message: str) -> None:

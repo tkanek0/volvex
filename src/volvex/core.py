@@ -231,7 +231,7 @@ class Volvex:
         changed = {k for k in current if current[k] != before[k]}
         if changed & {"language", "mode"}:
             self._apply_transcript_options()
-        if "mic" in changed:
+        if changed & {"mic", "speaker"}:  # the monitor plays on the speaker
             threading.Thread(
                 target=self.voice.restart_route, name="restart-route", daemon=True
             ).start()
@@ -266,6 +266,7 @@ class Volvex:
             "type": "devices",
             "speakers": [name[2:] for name in found["speakers"]],
             "microphones": [name[2:] for name in found["microphones"]],
+            "virtual": [name[2:] for name in found["speakers"] if is_virtual(name[2:])],
             "defaults": defaults,
             "warnings": self._route_warnings(defaults["speakers"], defaults["microphones"]),
         }
@@ -282,7 +283,7 @@ class Volvex:
         }
 
     def _route_warnings(self, default_speaker: str, default_mic: str) -> list[str]:
-        audio, voice = self.config.audio, self.config.voice
+        audio = self.config.audio
         meeting_audio = audio.speaker or default_speaker
         mic = audio.mic or default_mic
         warnings = []
@@ -293,16 +294,14 @@ class Volvex:
             )
         if is_virtual(meeting_audio):
             warnings.append(
-                f"Meeting audio is '{meeting_audio}': the transcript would hear you and the "
+                f"Others' voice is taken from '{meeting_audio}': Volvex would hear you and the "
                 "agent instead of the meeting. Choose the speaker the meeting plays on."
             )
         if is_virtual(mic):
             warnings.append(
-                f"Microphone is '{mic}', the other end of the virtual microphone. Choose your "
-                "real microphone."
+                f"Your voice is taken from '{mic}', the other end of the virtual microphone. "
+                "Choose your real microphone."
             )
-        if voice.monitor and voice.monitor_device and is_virtual(voice.monitor_device):
-            warnings.append("Monitor is a virtual device: choose your headphones.")
         return warnings
 
     def shutdown(self) -> None:

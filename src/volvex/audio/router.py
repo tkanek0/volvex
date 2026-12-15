@@ -136,8 +136,6 @@ class AudioRouter:
 
     def __init__(self, on_error: Callable[[str], None]) -> None:
         self._on_error = on_error
-        self.mic_to_meeting = True
-        """Whether the microphone is mixed in (off = muted in the meeting)."""
         self._mic = MicBuffer()
         self._voice: dict[str, SampleQueue] = {}
         self._stop = threading.Event()
@@ -246,9 +244,7 @@ class AudioRouter:
             while not stop.is_set():
                 chunk = voice.pull(CHUNK)
                 if with_mic:
-                    from_mic = mic.pull(CHUNK)  # pulled even when muted, to keep it current
-                    if self.mic_to_meeting:
-                        chunk = np.clip(chunk + from_mic, -1.0, 1.0)
+                    chunk = np.clip(chunk + mic.pull(CHUNK), -1.0, 1.0)
                 self._peak(name, chunk)
                 player.play(chunk.reshape(-1, 1))  # one channel is copied to all of them
 

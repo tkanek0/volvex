@@ -51,7 +51,7 @@ def test_mic_buffer_starts_at_target_and_cuts_backlog() -> None:
     assert buffer.underruns == 1
 
 
-def test_router_mixes_mic_and_voice_and_mutes() -> None:
+def test_router_mixes_mic_and_voice() -> None:
     router = AudioRouter(on_error=lambda message: None)
     output, monitor = FakeOutput(), FakeOutput()
     router.start(output, FakeMic(0.25), monitor)
@@ -65,11 +65,6 @@ def test_router_mixes_mic_and_voice_and_mutes() -> None:
         assert (
             np.isclose(monitor.audio(), 0.5).any() and not np.isclose(monitor.audio(), 0.25).any()
         )
-        router.mic_to_meeting = False
-        time.sleep(0.05)
-        tail = len(output.written)
-        time.sleep(0.05)
-        assert not np.concatenate(output.written[tail:]).any()
     finally:
         router.close()
     assert router.levels() == {"mic": None, "output": None, "monitor": None}

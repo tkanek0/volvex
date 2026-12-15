@@ -71,8 +71,6 @@ export type VoiceSettings = {
   speed: number;
   output: string;
   monitor: boolean;
-  monitor_device: string;
-  mic_to_meeting: boolean;
 };
 
 export type VoiceState = {
@@ -93,6 +91,8 @@ export type ListenStatus = "off" | "loading" | "on" | "stopping";
 export type Devices = {
   speakers: string[];
   microphones: string[];
+  /** Speakers that are virtual cables: the choices for the meeting's microphone. */
+  virtual: string[];
   defaults: { speakers: string; microphones: string };
   /** Problems in the chosen route, e.g. the virtual microphone's other end chosen as the microphone. */
   warnings: string[];

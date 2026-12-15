@@ -18,7 +18,7 @@ uv run volvex app --dev        # UI をソースから配信し，保存する�
 | 左 | Sessions（会議の一覧）と New session |
 | 中央 | 上に表示中の会議の状態（会議名，エージェント，届け方 `channel` / `terminal`，● Listen / ● Talk，送信待ち，記録フォルダ），■ Speaking – stop，End session．その下にエージェント端末（そのまま入力できる） |
 | 右 | トランスクリプト．上に聞き取りの一時停止／再開，下に Follow latest（最新に追従．上にスクロールすると OFF，ON にすると最下部へ）と **Send now** |
-| 下部 | 聞き取り中のデバイス，言語 |
+| 下部 | Others' voice と Your voice のデバイス，言語 |
 
 ### 会議の流れ
 
@@ -39,21 +39,34 @@ uv run volvex app --dev        # UI をソースから配信し，保存する�
 
 | 大項目 | 項目 |
 |---|---|
-| Audio | 音声の経路図（下図）．各ノードでデバイスを選ぶ：Meeting audio（ループバックで取り込むスピーカー），Microphone，Virtual mic（`""` = 自動検出），Monitor（ON/OFF とデバイス）．マイクから仮想マイクへの線上の Send（マイクを会議に流すか．OFF で会議ではミュート）．デバイスの選択欄の既定値には実際のデバイス名が出る．ノードの右にレベルメーター（開いている間 0.1 秒ごと．Meeting audio は聞き取り中だけ）．線は流れているとき実線，止まっているとき灰色の点線，失敗しているとき赤の点線．下に警告と Refresh devices |
+| Audio | 音声の経路図（下図）．左が Volvex に入ってくる音（IN），右が Volvex が流す音（OUT），中央が Volvex の中．ノードでデバイスを選ぶ：Others' voice（会議が鳴るスピーカー．ループバックで取り込む），Your voice（マイク），To others（仮想マイク．Your voice と同じ高さに置き，間の線はまっすぐ．選べるのは仮想ケーブルの入口だけ．`""` = 自動検出．会議アプリで選ぶマイク（もう一端，例：CABLE Input → CABLE Output）は To others の名前にマウスを乗せると出る）．Agent voice から To you への線上のナイフスイッチ（AI の声を自分にも流すか．ON でレバーが線につながり，OFF で上がる．流す先は Others' voice のスピーカー）．デバイスの選択欄の既定値には実際のデバイス名が出る．各ノードは名前，レベルメーター（開いている間 0.1 秒ごと．Others' voice は聞き取り中だけ），デバイスの順に縦に並ぶ．図は欄の幅に合わせて縮む（横にスクロールしない）．線は流れているとき実線，止まっているとき灰色の点線，失敗しているとき赤の点線．下に警告と Refresh devices |
 | Transcript | Language（`ja` / `en` / `auto`），Style（`clean` / `verbatim`），Utterance gap（発話を区切る無音，秒） |
 | Behavior | Keyword（ON/OFF とキーワードの一覧．1 行に 1 語，× で削除，下の欄で追加），Periodic（ON/OFF と間隔，秒），Wait for pause（送る前に待つ発話の途切れ，秒），Back to Listen after（Auto で Talk に入るか AI が最後に話してから Listen に戻るまで，秒） |
 | Talk | Voice，Speed，Test voice（自分のスピーカーだけで鳴る） |
 
 ```mermaid
 flowchart LR
-  MA[Meeting audio] --> TR[Transcript]
-  MIC[Microphone] --> TR
-  MIC -- Send --> MIX((+))
-  AV[Agent voice] --> MIX --> VM[Virtual mic] --> APP[会議アプリのマイク<br/>CABLE Output]
-  AV --> MON[Monitor]
+  subgraph IN
+    MA[Others' voice<br/>スピーカーのループバック]
+    MIC[Your voice<br/>マイク]
+  end
+  subgraph Volvex
+    TR[Transcript]
+    AV[Agent voice]
+    MIX((+))
+  end
+  subgraph OUT
+    VM[To others<br/>仮想マイク]
+    YOU[To you<br/>Others' voice のスピーカー]
+  end
+  MA --> TR
+  MIC --> TR
+  MIC --> MIX
+  AV --> MIX --> VM --> APP[会議アプリのマイク<br/>CABLE Output]
+  AV -- To you --> YOU
 ```
 
-Audio の警告：仮想マイクが開けない，Windows の既定のスピーカーが仮想マイク（会議の音が会議に戻る），Meeting audio が仮想マイク，Microphone が仮想マイクのもう一端（CABLE Output など），Monitor が仮想デバイス，マイクの経路の途切れ（足りなくなった回数と捨てた回数）．Windows の「このデバイスを聴く」を OFF にする注意も常に出す．
+Audio の警告：仮想マイクが開けない，Windows の既定のスピーカーが仮想マイク（会議の音が会議に戻る），Others' voice が仮想マイク，Your voice が仮想マイクのもう一端（CABLE Output など），マイクの経路の途切れ（足りなくなった回数と捨てた回数）．Windows の「このデバイスを聴く」を OFF にする注意も常に出す．
 | Shortcuts | 1 行に 1 つ：Send now，Stop speaking（欄を押してからキーを押す．Esc で取り消し） |
 
 ## エージェント用 MCP ツール
@@ -94,8 +107,7 @@ uv run volvex voice-test "こんにちは"        # 設定した声で話す
 | `[recording] recent` | 最近使った root（Volvex が管理） |
 | `[voice] style_id` / `speed` | VOICEVOX の声と速度 |
 | `[voice] output` | 仮想マイク（`""` = `CABLE Input` / `BlackHole` を自動検出）．Volvex の起動中はマイクと AI の声をここに流し続ける |
-| `[voice] mic_to_meeting` | マイクを仮想マイクに流すか（`false` = 会議ではミュート） |
-| `[voice] monitor` / `monitor_device` | ヘッドホンでも鳴らすか，そのデバイス |
+| `[voice] monitor` | AI の声を自分にも流すか（`[audio] speaker` のスピーカーで鳴る） |
 | `[voice] dir` | VOICEVOX の置き場所（`""` = `~/.volvex/voicevox`） |
 | `[voice.readings]` | 読み上げ前の置換（例：`Claude = "クロード"`） |
 | `[minutes] instructions` | 議事録の依頼文（`{minutes_path}` `{transcript_path}` `{title}`） |

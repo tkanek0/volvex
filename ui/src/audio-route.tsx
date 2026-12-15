@@ -1,6 +1,6 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Connection } from "./api";
-import { Check, DeviceSelect, HintLabel } from "./settings-fields";
+import { DeviceSelect, HintLabel } from "./settings-fields";
 import type { AudioConfig, Devices, Levels, ListenStatus, VoiceSettings, VoiceState } from "./types";
 
 type Props = {
@@ -15,41 +15,95 @@ type Props = {
 };
 
 const LEVELS_MS = 100;
+/** Size of the drawing; it is scaled down to fit a narrower pane. */
+const W = 580;
+const H = 370;
 const NO_LEVELS: Levels = { mic: null, output: null, monitor: null, meeting: null, underruns: 0, drops: 0 };
 
 type Wire = "on" | "off" | "error";
 
-/** Peak level as a bar over -60..0 dBFS; nothing while the stream is closed. */
-const Meter = ({ level }: { level: number | null }) =>
-  level === null ? null : (
-    <span className="meter">
-      <span style={{ width: `${Math.max(0, Math.min(1, (20 * Math.log10(level + 1e-9) + 60) / 60)) * 100}%` }} />
-    </span>
-  );
+const OUTPUT: Record<string, string> = { INPUT: "OUTPUT", Input: "Output", input: "output" };
 
+/** The name of a virtual cable's other end (e.g. CABLE Input → CABLE Output), which the meeting app uses. */
+const otherEnd = (name?: string): string =>
+  name !== undefined && /input/i.test(name) ? name.replace(/input/i, (m) => OUTPUT[m] ?? "Output") : "its other end";
+
+/**
+ * A knife switch drawn on a wire: closed (in line with the wire) when on, its lever raised when off.
+ * The lever turns about its left contact.
+ */
+const Switch = ({ x, y, hint, on, onChange }: { x: number; y: number; hint: string; on: boolean; onChange: (on: boolean) => void }) => (
+  <g
+    className={`route-switch ${on ? "on" : ""}`}
+    role="switch"
+    aria-checked={on}
+    tabIndex={0}
+    onClick={() => onChange(!on)}
+    onKeyDown={(e) => {
+      if (e.key === " " || e.key === "Enter") {
+        e.preventDefault();
+        onChange(!on);
+      }
+    }}
+  >
+    <title>{hint}</title>
+    <rect x={x - 8} y={y - 34} width={48} height={44} className="switch-hit" />
+    <line
+      x1={x}
+      y1={y}
+      x2={x + 32}
+      y2={y}
+      className="switch-lever"
+      style={{ transform: `rotate(${on ? 0 : -65}deg)`, transformOrigin: `${x}px ${y}px` }}
+    />
+    <circle cx={x} cy={y} r={3.5} className="switch-contact" />
+    <circle cx={x + 32} cy={y} r={3.5} className="switch-contact" />
+  </g>
+);
+
+/** Peak level as a bar over -60..0 dBFS; empty while the stream is closed. */
+const Meter = ({ level }: { level: number | null }) => (
+  <span className="meter">
+    <span style={{ width: `${level === null ? 0 : Math.max(0, Math.min(1, (20 * Math.log10(level + 1e-9) + 60) / 60)) * 100}%` }} />
+  </span>
+);
+
+/** A box of the route: its name, then its level (if it has one), then its contents. */
 const Node = ({
   x,
   y,
   title,
   hint,
-  level = null,
+  level,
   children,
 }: {
   x: number;
   y: number;
-  title: ReactNode;
-  hint?: string;
+  title: string;
+  hint: string;
   level?: number | null;
   children?: ReactNode;
 }) => (
   <div className="route-node" style={{ left: x, top: y }}>
-    <div className="route-node-head">
-      {typeof title === "string" && hint !== undefined ? <HintLabel text={title} hint={hint} /> : title}
-      <Meter level={level} />
-    </div>
+    <HintLabel text={title} hint={hint} />
+    {level !== undefined && <Meter level={level} />}
     {children}
   </div>
 );
+
+/** Scale of the drawing that fits the width of its container (never enlarged). */
+const useFitScale = (): [RefObject<HTMLDivElement | null>, number] => {
+  const ref = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(1);
+  useEffect(() => {
+    const element = ref.current;
+    if (element === null) return undefined;
+    const observer = new ResizeObserver(() => setScale(Math.min(1, element.clientWidth / W)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, scale];
+};
 
 /**
  * Settings → Audio: the audio route drawn as a graph whose nodes choose the devices,
@@ -57,6 +111,7 @@ const Node = ({
  */
 export const AudioRoute = ({ audio, voice, voiceDraft, devices, listen, connection, onAudio, onVoice }: Props) => {
   const [levels, setLevels] = useState<Levels>(NO_LEVELS);
+  const [fitRef, scale] = useFitScale();
   useEffect(() => {
     const off = connection.onEvent((event) => {
       if (event.type === "levels") setLevels(event);
@@ -69,120 +124,117 @@ export const AudioRoute = ({ audio, voice, voiceDraft, devices, listen, connecti
   }, [connection]);
 
   const route = voice?.route ?? { open: false, error: "", devices: {} };
-  const speakers = devices?.speakers ?? [];
-  const defaultSpeaker = `Default (${devices?.defaults.speakers || "?"})`;
+  const speaker = audio.speaker || devices?.defaults.speakers || "default speaker";
   const listening = listen === "on" ? "on" : "off";
-  const muted = voiceDraft !== null && !voiceDraft.mic_to_meeting;
+  const routed = (on: boolean): Wire => (!route.open ? "error" : on ? "on" : "off");
+  const toYou = routed(route.devices.monitor !== undefined);
   const wires: [string, Wire][] = [
-    ["M200,31 H390", listening],
-    ["M200,118 C300,118 300,45 390,45", listening],
-    ["M200,138 C245,138 245,171 288,171", !route.open ? "error" : muted || !route.devices.mic ? "off" : "on"],
-    ["M200,236 C245,236 245,171 288,171", !route.open ? "error" : voice?.status === "ready" ? "on" : "off"],
-    ["M312,171 H390", route.open ? "on" : "error"],
-    ["M200,246 C300,246 300,281 390,281", route.devices.monitor ? "on" : "off"],
+    ["M160,62 H215", listening],
+    ["M160,145 C190,145 185,72 215,72", listening],
+    ["M160,170 H385", routed(route.devices.mic !== undefined)],
+    ["M375,256 C392,256 397,215 397,182", routed(voice?.status === "ready")],
+    ["M409,170 H420", route.open ? "on" : "error"],
+    ["M295,292 V330 H340", toYou],
+    ["M372,330 H420", toYou],
   ];
   const glitches = levels.underruns + levels.drops;
   const warnings = [
     ...(route.open ? [] : [route.error || "The audio route is not open."]),
     ...(devices?.warnings ?? []),
     ...(glitches > 0
-      ? [`Your microphone glitched in the meeting: ${levels.underruns} gaps, ${levels.drops} skips since the route opened.`]
+      ? [`Your voice glitched in the meeting: ${levels.underruns} gaps, ${levels.drops} skips since the route opened.`]
       : []),
   ];
 
   return (
     <>
-      <div className="route">
-        <svg className="route-wires" width="590" height="316">
-          {wires.map(([d, state]) => (
-            <path key={d} d={d} className={`wire ${state}`} />
-          ))}
-          <circle cx="300" cy="171" r="12" className={`mixer ${route.open ? "on" : "error"}`} />
-          <text x="300" y="176" textAnchor="middle" className="mixer-label">
-            +
-          </text>
-        </svg>
-        <Node x={0} y={0} title="Meeting audio" hint="The speaker the meeting plays on; Volvex records it as “others”." level={levels.meeting}>
-          <DeviceSelect value={audio.speaker} options={speakers} empty={defaultSpeaker} onChange={(v) => onAudio("speaker", v)} />
-        </Node>
-        <Node x={0} y={96} title="Microphone" hint="Your microphone: transcribed as “me” and sent to the meeting." level={levels.mic}>
-          <DeviceSelect
-            value={audio.mic}
-            options={devices?.microphones ?? []}
-            empty={`Default (${devices?.defaults.microphones || "?"})`}
-            onChange={(v) => onAudio("mic", v)}
-          />
-        </Node>
-        {voiceDraft !== null && (
-          <div className="route-chip" style={{ left: 210, top: 146 }}>
-            <Check
-              label="Send"
-              hint="Send your microphone to the meeting. Off mutes you in the meeting; transcription goes on."
-              checked={voiceDraft.mic_to_meeting}
-              onChange={(on) => onVoice("mic_to_meeting", on)}
-            />
-          </div>
-        )}
-        <Node
-          x={0}
-          y={214}
-          title="Agent voice"
-          hint="What the agent says with its speak tool (VOICEVOX). Set the voice in Talk."
-        >
-          <span className="route-note">
-            {voice === null || voice.status === "missing"
-              ? "not set up"
-              : voice.status === "ready"
-                ? voice.speaking
-                  ? "speaking"
-                  : "ready"
-                : voice.status}
+      <div className="route-fit" ref={fitRef} style={{ height: H * scale }}>
+        <div className="route" style={{ width: W, height: H, transform: `scale(${scale})` }}>
+          <svg className="route-wires" width={W} height={H}>
+            {wires.map(([d, state]) => (
+              <path key={d} d={d} className={`wire ${state}`} />
+            ))}
+            <circle cx="397" cy="170" r="12" className={`mixer ${route.open ? "on" : "error"}`} />
+            <text x="397" y="175" textAnchor="middle" className="mixer-label">
+              +
+            </text>
+            {voiceDraft !== null && (
+              <Switch
+                x={340}
+                y={330}
+                hint="Also play the agent's voice to you, on the speaker of Others' voice. While it plays, Others' voice is not transcribed."
+                on={voiceDraft.monitor}
+                onChange={(on) => onVoice("monitor", on)}
+              />
+            )}
+          </svg>
+          <span className="route-column" style={{ left: 0 }}>
+            IN · Volvex hears
           </span>
-        </Node>
-        <Node x={390} y={0} title="Transcript" hint="Both inputs are transcribed while listening.">
-          <span className="route-note">{listen === "on" ? "listening" : listen === "off" ? "paused" : listen}</span>
-        </Node>
-        {voiceDraft !== null && (
-          <>
+          <span className="route-column" style={{ left: 215 }}>
+            Volvex
+          </span>
+          <span className="route-column" style={{ left: 420 }}>
+            OUT · Volvex plays
+          </span>
+          <Node
+            x={0}
+            y={28}
+            title="Others' voice"
+            hint="The other participants, taken from the speaker the meeting plays on (your headphones)."
+            level={levels.meeting}
+          >
+            <DeviceSelect
+              value={audio.speaker}
+              options={devices?.speakers ?? []}
+              empty={`Default (${devices?.defaults.speakers || "?"})`}
+              onChange={(v) => onAudio("speaker", v)}
+            />
+          </Node>
+          <Node x={0} y={130} title="Your voice" hint="Your microphone: transcribed, and sent to the meeting." level={levels.mic}>
+            <DeviceSelect
+              value={audio.mic}
+              options={devices?.microphones ?? []}
+              empty={`Default (${devices?.defaults.microphones || "?"})`}
+              onChange={(v) => onAudio("mic", v)}
+            />
+          </Node>
+          <Node x={215} y={28} title="Transcript" hint="Others' voice and your voice are transcribed while listening.">
+            <span className="route-note">{listen === "on" ? "listening" : listen === "off" ? "paused" : listen}</span>
+          </Node>
+          <Node x={215} y={236} title="Agent voice" hint="What the agent says with its speak tool (VOICEVOX). Choose the voice in Talk.">
+            <span className="route-note">
+              {voice === null || voice.status === "missing"
+                ? "not set up"
+                : voice.status === "ready"
+                  ? voice.speaking
+                    ? "speaking"
+                    : "ready"
+                  : voice.status}
+            </span>
+          </Node>
+          {voiceDraft !== null && (
             <Node
-              x={390}
-              y={140}
-              title="Virtual mic"
-              hint="Volvex plays your microphone and the agent's voice here while it runs. The meeting app's microphone must be its other end (e.g. CABLE Output)."
+              x={420}
+              y={130}
+              title="To others"
+              hint={`The virtual microphone: Volvex plays your voice and the agent's voice here while it runs. Choose “${otherEnd(route.devices.output ?? (voiceDraft.output || undefined))}” as the meeting app's microphone.`}
               level={levels.output}
             >
               <DeviceSelect
                 value={voiceDraft.output}
-                options={speakers}
+                options={devices?.virtual ?? []}
                 empty={`Auto (${route.devices.output ?? "not found"})`}
                 onChange={(v) => onVoice("output", v)}
               />
             </Node>
-            <span className="route-note route-app" style={{ left: 390, top: 206 }}>
-              → meeting app mic: CABLE Output
+          )}
+          <Node x={420} y={292} title="To you" hint="The agent's voice on your own speaker: the one of Others' voice." level={levels.monitor}>
+            <span className="route-note route-device" title={speaker}>
+              {voiceDraft?.monitor ? speaker : "off"}
             </span>
-            <Node
-              x={390}
-              y={250}
-              title={
-                <Check
-                  label="Monitor"
-                  hint="Also play the agent's voice on your own speaker or headphones."
-                  checked={voiceDraft.monitor}
-                  onChange={(on) => onVoice("monitor", on)}
-                />
-              }
-              level={levels.monitor}
-            >
-              <DeviceSelect
-                value={voiceDraft.monitor_device}
-                options={speakers}
-                empty={defaultSpeaker}
-                onChange={(v) => onVoice("monitor_device", v)}
-              />
-            </Node>
-          </>
-        )}
+          </Node>
+        </div>
       </div>
       {warnings.map((text) => (
         <p key={text} className="warning">

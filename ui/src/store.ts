@@ -134,6 +134,7 @@ const applyEvent = (state: State, event: ServerEvent): State => {
         devices: {
           speakers: event.speakers,
           microphones: event.microphones,
+          virtual: event.virtual,
           defaults: event.defaults,
           warnings: event.warnings,
         },
