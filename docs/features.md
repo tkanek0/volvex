@@ -14,7 +14,7 @@ uv run volvex app --dev        # UI をソースから配信し，保存する�
 
 | 場所 | 内容 |
 |---|---|
-| 上部バー | 接続状態，Talk mode（Off / Auto / Always），Settings |
+| 上部バー | Talk mode（Off / Auto / Always），Settings．サーバーとの接続が切れると下に赤い帯（Disconnected from Volvex — reconnecting…）が出て，つながるまで操作できない |
 | 左 | Sessions（会議の一覧）と New session |
 | 中央 | 上に表示中の会議の状態（会議名，エージェント，届け方 `channel` / `terminal`，● Listen / ● Talk，送信待ち，記録フォルダ），■ Speaking – stop，End session．その下にエージェント端末（そのまま入力できる） |
 | 右 | トランスクリプト．上に聞き取りの一時停止／再開，下に Follow latest（最新に追従．上にスクロールすると OFF，ON にすると最下部へ）と **Send now** |

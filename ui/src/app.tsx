@@ -82,13 +82,10 @@ export const App = () => {
   const viewed = state.meetings.find((m) => m.id === state.viewId) ?? null;
 
   return (
-    <div className="app">
+    <div className={`app ${state.connected ? "" : "offline"}`}>
       <header className="topbar">
         <span className="logo">
           Vol<span>vex</span>
-        </span>
-        <span className={`conn ${state.connected ? "ok" : "down"}`}>
-          {state.connected ? "connected" : "reconnecting…"}
         </span>
         <span className="spacer" />
         <span className="segmented" title="When the agent may talk: Off stays in Listen, Auto moves between Listen and Talk, Always stays in Talk">
@@ -109,6 +106,7 @@ export const App = () => {
           Settings
         </button>
       </header>
+      {!state.connected && <div className="offline-banner">Disconnected from Volvex — reconnecting…</div>}
       <div className="body">
         <MeetingList
           meetings={state.meetings}

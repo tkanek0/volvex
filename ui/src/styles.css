@@ -67,9 +67,16 @@ h2 {
 }
 .logo { font-weight: 700; font-size: 15px; }
 .logo span { color: var(--accent); }
-.conn { font-size: 11px; padding: 1px 8px; border-radius: 10px; }
-.conn.ok { color: var(--me); }
-.conn.down { color: var(--danger); }
+/* Shown only when the server is gone; the delay hides the moment before the first connect. */
+.offline-banner {
+  padding: 4px 12px;
+  background: var(--danger);
+  color: #1b1c1f;
+  font-weight: 600;
+  animation: appear 0s 0.5s both;
+}
+@keyframes appear { from { visibility: hidden; } }
+.app.offline .topbar button, .app.offline .body { pointer-events: none; opacity: 0.5; }
 .rec-dot {
   display: inline-block;
   width: 8px;
