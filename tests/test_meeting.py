@@ -14,10 +14,12 @@ def setup(tmp_path: Path):
     path = tmp_path / "config.toml"
     path.write_text("", encoding="utf-8")
     manager = MeetingManager(Config(path=path), emit=lambda event: None)
-    preset = AgentPreset("Claude", "claude", ("claude",), ("Claude", "クロード"))
+    preset = AgentPreset("Claude", "claude", ("claude",))
     log = MeetingLog(tmp_path / "t.jsonl", tmp_path / "t.md", title="t", started_at=time.time())
     meeting = Meeting("m1", "t", tmp_path, tmp_path, preset, log)
-    meeting.agent = SimpleNamespace(state="running", terminate=lambda: None)  # type: ignore[assignment]
+    meeting.agent = SimpleNamespace(  # type: ignore[assignment]
+        state="running", terminate=lambda: None, idle=lambda: True
+    )
     sent: list[dict] = []
     meeting.channel = sent.append
     log.subscribe(lambda entry: manager._on_entry(meeting, entry))
@@ -56,6 +58,33 @@ def test_auto_enters_talk_on_name_and_sends_follow_ups(setup) -> None:
     assert not meeting.pending
 
 
+def test_keywords_match_english_as_whole_words(setup) -> None:
+    _, meeting, _ = setup
+    say(meeting, "He said the email was sent")
+    assert not meeting.pending
+    say(meeting, "AIの意見も聞きたい")
+    assert [r.kind for r in meeting.pending] == ["addressed"]
+
+
+def test_triggered_sends_wait_for_a_pause_but_send_does_not(setup) -> None:
+    manager, meeting, sent = setup
+    manager.quiet_since = lambda: None  # someone is speaking
+    say(meeting, "ChatGPT, what do you think?")
+    manager._tick(meeting)
+    assert not sent
+    manager.quiet_since = lambda: time.time() - 0.5
+    manager._tick(meeting)
+    assert not sent
+    manager.quiet_since = lambda: time.time() - 2
+    manager._tick(meeting)
+    assert sent[-1]["meta"]["kinds"] == "addressed"
+    manager.quiet_since = lambda: None
+    manager.send_now()
+    manager._tick(meeting)
+    assert sent[-1]["meta"]["kinds"] == "talk"
+    assert not meeting.send_now
+
+
 def test_off_sends_name_for_a_text_reply_only(setup) -> None:
     manager, meeting, sent = setup
     manager.set_talk("off")
@@ -82,3 +111,16 @@ def test_periodic_sends_undelivered_utterances(setup) -> None:
     manager._tick(meeting)
     assert sent[-1]["meta"]["kinds"] == "periodic"
     assert meeting.delivered_seq == meeting.log.last_seq
+
+
+def test_listener_is_quiet_only_when_nobody_speaks_and_all_is_transcribed() -> None:
+    from volvex.pipeline import Listener
+
+    listener = Listener(transcriber=None, on_utterance=lambda u: None)  # type: ignore[arg-type]
+    assert listener.quiet_since() == 0.0
+    listener._queue(None, "others", True)
+    assert listener.quiet_since() is None
+    listener._queue(SimpleNamespace(), "others", False)  # type: ignore[arg-type]
+    assert listener.quiet_since() is None  # still to be transcribed
+    listener._untranscribed -= 1
+    assert time.time() - (listener.quiet_since() or 0) < 1

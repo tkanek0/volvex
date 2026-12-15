@@ -61,17 +61,21 @@ flowchart LR
 
 | 理由 | きっかけ | エージェントへの期待 |
 |---|---|---|
-| `addressed` | エイリアスを含む発話（`[behavior] keyword`） | 頼まれていれば答える |
-| `talk` | Talk 中の発話すべて | やり取りの続きなら答える |
-| `ask` | Talk now（ショートカット / ボタン） | 今すぐ答える |
+| `addressed` | キーワード（`[behavior] keywords`）を含む発話（`keyword` が ON のとき） | 頼まれていれば答える |
+| `talk` | Talk 中の発話すべて，Send（ボタン / ショートカット） | やり取りの続きなら答える |
 | `periodic` | 未送信の発話があり，前回の送信から `periodic_seconds` 経過 | 把握するだけ（話さない） |
 | `minutes` | 会議の終了 | 議事録を書く |
 
+- キーワードは大文字小文字を区別せず部分一致で探す．ただし英数字で始まる（終わる）キーワードは，その前（後）が英数字でないときだけ一致させる．`AI` が `said` や `email` に反応しないためで，`AIの` のような日本語との連続は一致する．
+- **発話の切れ目を待つ**：きっかけがあっても，人の発話が `pause_seconds` 途切れるまで送らない．一文ごとに送るとエージェントが毎回「黙っておく」と返して無駄が多いため，ひと続きの発言を 1 通にまとめる．途切れたかはリスナーが判定する（`Listener.quiet_since`）：どの音源の VAD も発話中でなく，文字起こし待ちのセグメントも無いときに，最後に発話が閉じた時刻を返す．発話が閉じるのは VAD の無音 `min_silence` の後なので，話し終えてから送るまでは約 `min_silence + pause_seconds`．聞き取りが止まっていれば常に途切れているとみなす．
+- Send と議事録の依頼は待たずに送る（Send はユーザーが送る時点を決めたもの）．Send は Talk に入り，`talk` を積んで待ちを解除する．
+- 会話が途切れない間は定期送信も遅れる．定期送信は把握用なので許容する．
+
 ```mermaid
 stateDiagram-v2
-  Listen --> Talk: 名前が聞こえた / Talk now
+  Listen --> Talk: キーワードが聞こえた / Send
   Talk --> Talk: AI が話している間（窓を延長）
-  Talk --> Listen: 最後に話してから talk_window 秒
+  Talk --> Listen: Talk に入るか最後に話してから listen_after 秒
 ```
 
 - `[behavior] talk` が Talk に入る条件を決める．`off` は常に Listen で，`speak` を断り，依頼文に「テキストで返す」を添える．`auto` は上の状態遷移．`always` は常に Talk．
@@ -86,7 +90,7 @@ flowchart LR
   MM -->|それ以外| P[PTY 注入<br/>アイドル・入力欄が空のとき] --> A[Claude / Codex]
 ```
 
-- **チャネル（Claude）**：Claude は起動時に `volvex-channel`（`python -m volvex.channel`）を stdio の MCP サーバーとして立ち上げる．`--dangerously-load-development-channels=server:volvex-channel` で開発用チャネルとして読み込ませるので，起動のたびに確認が出る（ユーザーが答える）．中継は MCP の初期化が終わると Volvex の `/channel?token=…` に接続し，届いた行を `notifications/claude/channel`（`content` と `meta.kinds`）として渡す．Volvex はこの接続をもって「チャネル接続済み」とし，以後はアイドルかどうかを見ずにすぐ送る．作業中に届いたものは Claude 側が次のターンにまとめて渡す．入力欄を使わないので，ユーザーの入力と衝突せず，「ユーザーの発言」として履歴に混ざらない．
+- **チャネル（Claude）**：Claude は起動時に `volvex-channel`（`python -m volvex.channel`）を stdio の MCP サーバーとして立ち上げる．`--dangerously-load-development-channels=server:volvex-channel` で開発用チャネルとして読み込ませるので，起動のたびに確認が出る（ユーザーが答える）．中継は MCP の初期化が終わると Volvex の `/channel?token=…` に接続し，届いた行を `notifications/claude/channel`（`content` と `meta.kinds`）として渡す．Volvex はこの接続をもって「チャネル接続済み」とし，以後はアイドルかどうかを見ずに送る．作業中に届いたものは Claude 側が次のターンにまとめて渡す．入力欄を使わないので，ユーザーの入力と衝突せず，「ユーザーの発言」として履歴に混ざらない．
 - **PTY 注入（Codex と，チャネルが接続していないとき）**：プロンプト行が見え，`esc to interrupt` やダイアログが無い状態が 1.5 秒続き，ユーザーが 3 秒打鍵しておらず，入力欄が空のときにブラケットペーストして Enter を押す（`session/agent.py`）．ダイアログには決して入力しない．Codex は長い貼り付けを速い打鍵として読み Enter を改行にしてしまうことがあるので，文が入力欄に残っていれば 1.5 秒ごとに Enter を送り直す（最大 10 秒）．
 - **入力欄が空かの判定**（`session/agents.py`）：画面は pyte で再現する．入力欄は最後のプロンプト行（Claude は横線の直下のもの）から，空行（Codex）か横線（Claude）までの範囲．プレースホルダーや入力候補は dim か灰色で描かれるので，それ以外の文字があれば「入力あり」とする．pyte が捨てる dim 属性（SGR 2）は保持するようにしている．色が無い環境のために，Claude の `Try "…"` は文面でも見分ける．
 

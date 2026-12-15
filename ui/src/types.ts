@@ -17,12 +17,11 @@ export type AgentPreset = {
   name: string;
   kind: AgentKind;
   command: string[];
-  aliases: string[];
 };
 
 export type MeetingState = "live" | "ending" | "ended";
 export type MinutesState = "none" | "writing" | "done" | "skipped" | "failed";
-export type RequestKind = "addressed" | "talk" | "ask" | "periodic" | "minutes";
+export type RequestKind = "addressed" | "talk" | "periodic" | "minutes";
 
 export type MeetingInfo = {
   id: string;
@@ -57,13 +56,15 @@ export type TalkMode = "off" | "auto" | "always";
 
 export type Behavior = {
   talk: TalkMode;
+  listen_after: number;
   keyword: boolean;
+  keywords: string[];
   periodic: boolean;
   periodic_seconds: number;
-  talk_window: number;
+  pause_seconds: number;
 };
 
-export type Keys = { talk: string; stop: string };
+export type Keys = { send: string; stop: string };
 
 export type VoiceSettings = {
   style_id: number;
@@ -132,7 +133,7 @@ export type ClientRequest =
   | { type: "remove_meeting"; id: string }
   | { type: "set_behavior"; behavior: Partial<Behavior> }
   | { type: "set_keys"; keys: Partial<Keys> }
-  | { type: "talk_now" }
+  | { type: "send" }
   | { type: "term_input"; id: string; data: string }
   | { type: "term_resize"; id: string; cols: number; rows: number }
   | { type: "listen"; on: boolean }

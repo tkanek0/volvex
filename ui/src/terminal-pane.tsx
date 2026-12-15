@@ -8,10 +8,22 @@ type Props = {
   viewId: string | null;
   terminals: Terminals;
   connection: Connection;
+  /** Sentences queued after the current one while the agent speaks, or null when silent. */
+  speaking: number | null;
+  stopTitle: string;
+  onStopSpeech: () => void;
 };
 
-/** Center pane: the viewed meeting's agent terminal, plus controls to end the meeting. */
-export const TerminalPane = ({ meetings, viewId, terminals, connection }: Props) => {
+/** Center pane: the viewed meeting's agent terminal, its state, and controls to end it. */
+export const TerminalPane = ({
+  meetings,
+  viewId,
+  terminals,
+  connection,
+  speaking,
+  stopTitle,
+  onStopSpeech,
+}: Props) => {
   const viewed = meetings.find((m) => m.id === viewId) ?? null;
   const [confirmEnd, setConfirmEnd] = useState(false);
 
@@ -19,14 +31,32 @@ export const TerminalPane = ({ meetings, viewId, terminals, connection }: Props)
     <main className="terminal-pane">
       {viewed !== null && (
         <header className="pane-header">
-          <span className="pane-title">{viewed.title}</span>
-          <code className="pane-command" title={viewed.dir}>
+          <span className="pane-title" title={viewed.title}>
+            {viewed.title}
+          </span>
+          <span className={`agent-badge ${viewed.kind}`}>{viewed.agent}</span>
+          {viewed.state === "live" && (
+            <span className="agent-state">
+              {viewed.agentState === "running" ? (viewed.channel ? "channel" : "terminal") : "agent exited"}
+              {" · "}
+              <span className={`mode-badge ${viewed.talking ? "talk" : ""}`}>
+                {viewed.talking ? "● Talk" : "● Listen"}
+              </span>
+              {viewed.pending.length > 0 && " · sending…"}
+            </span>
+          )}
+          <code className="pane-record" title={`Record: ${viewed.dir}`}>
             {viewed.dir}
           </code>
           <span className="spacer" />
+          {speaking !== null && (
+            <button className="danger" onClick={onStopSpeech} title={stopTitle}>
+              ■ Speaking{speaking > 0 ? ` (+${speaking})` : ""} – stop
+            </button>
+          )}
           {viewed.state === "live" && !confirmEnd && (
             <button className="danger" onClick={() => setConfirmEnd(true)}>
-              End meeting…
+              End meeting
             </button>
           )}
           {viewed.state === "live" && confirmEnd && (

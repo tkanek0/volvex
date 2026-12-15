@@ -45,7 +45,7 @@ export const initialState: State = {
   connected: false,
   audio: null,
   behavior: null,
-  keys: { talk: "", stop: "" },
+  keys: { send: "", stop: "" },
   agents: [],
   recording: { defaultRoot: "", recent: [] },
   configPath: "",

@@ -67,9 +67,7 @@ export const NewMeetingDialog = ({ agents, recording, configPath, onStart, onClo
         </div>
         {preset && (
           <p className="hint">
-            <code>{preset.command.join(" ")}</code> · answers when called{" "}
-            {preset.aliases.map((a) => `“${a}”`).join(", ")}. Agents are defined in{" "}
-            <code>{configPath}</code>.
+            <code>{preset.command.join(" ")}</code>. Agents are defined in <code>{configPath}</code>.
           </p>
         )}
         <div className="modal-actions">

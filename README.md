@@ -21,8 +21,9 @@ flowchart LR
   on the CPU.
 - Each meeting gets a record folder with a live transcript and, at the end, minutes written by
   the agent.
-- The agent receives the transcript when it is addressed by name, periodically for context, or
-  when you press **Talk now**. You can also type to it in its terminal. It speaks through
+- The agent receives the transcript when a keyword such as its name is heard, periodically
+  for context, or when you press **Send now**; triggered sends wait for a pause in the
+  speech. You can also type to it in its terminal. It speaks through
   Volvex's MCP tool `speak`.
 
 Status: works on Windows. macOS is not verified yet.
@@ -85,17 +86,16 @@ uv run volvex app --browser    # same UI in the default browser
    and the agent starts in the center terminal. Answer the agent's own dialogs there (folder
    trust, updates, approvals, Claude's development channel prompt); Volvex never answers them.
 2. During the meeting:
-   - Say the agent's name (e.g. "Claude" / "クロード") to hand it everything said since its
-     last update.
-   - **Talk** sets when it may talk: **Off** (it replies in its terminal only), **Auto** (after
-     it is addressed or Talk now, until it has been quiet for a while) or **Always**
-     (one-to-one use). In Talk every utterance reaches it at once, so you can simply answer
-     its questions.
-   - **Talk now** (Ctrl+Enter, ⌘+Enter on macOS) asks it to respond now; **Ctrl+.** stops its
-     voice.
+   - Say a keyword (e.g. "Claude" / "クロード" / "AI"; editable in Settings) to hand it
+     everything said since its last update, once the speech pauses.
+   - **Talk** (Settings → Talk → Mode) sets when it may talk: **Off** (it replies in its terminal only), **Auto** (after
+     a keyword or Send, until it has been quiet for a while) or **Always** (one-to-one use).
+     In Talk every utterance reaches it, so you can simply answer its questions.
+   - **Send now** (below the transcript, Ctrl+Enter / ⌘+Enter) sends the latest utterances now;
+     **Ctrl+.** stops its voice.
    - Type instructions straight into its terminal ("research prior cases on this"). It reads
      the latest transcript first and saves what it produces in the record folder.
-3. **End meeting… → End & write minutes**: the last utterances are transcribed, the agent
+3. **End meeting → End & write minutes**: the last utterances are transcribed, the agent
    writes `minutes.md` and exits.
 
 Records go to `<root>/<YYYY-MM-DD-HHMM>-<title>/`. Settings are in **Settings** and in

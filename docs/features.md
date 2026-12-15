@@ -13,33 +13,35 @@ uv run volvex app --port 8765  # 待ち受けるポート（既定は空いて�
 
 | 場所 | 内容 |
 |---|---|
-| 上部バー | 接続状態，現在の会議と届け方（`channel` / `terminal`），聞き取りの一時停止／再開，**Talk: Off / Auto / Always**，今の状態（● Listen / ● Talk），■ Speaking – stop，**Talk now**，Settings |
-| 左 | 会議の一覧と New meeting |
-| 中央 | 表示中の会議のエージェント端末（そのまま入力できる） |
-| 右 | トランスクリプト．Follow latest で最新に追従（ブラウザに保存） |
-| 下部 | 聞き取り中のデバイス，言語，記録フォルダ |
+| 上部バー | 接続状態，Settings |
+| 左 | Sessions（会議の一覧）と New meeting |
+| 中央 | 上に表示中の会議の状態（会議名，エージェント，届け方 `channel` / `terminal`，● Listen / ● Talk，送信待ち，記録フォルダ），■ Speaking – stop，End meeting．その下にエージェント端末（そのまま入力できる） |
+| 右 | トランスクリプト．上に聞き取りの一時停止／再開，下に Follow latest（最新に追従．上にスクロールすると OFF，ON にすると最下部へ）と **Send now** |
+| 下部 | 聞き取り中のデバイス，言語 |
 
 ### 会議の流れ
 
 1. **New meeting**：タイトル，記録の root，エージェントを選ぶ．開始と同時に聞き取りが始まり，エージェントが中央の端末で起動する．エージェント自身のダイアログ（フォルダの信頼，更新，承認，Claude の開発用チャネルの確認）にはユーザーが答える．
 2. 会議中：
-   - エージェントの名前（エイリアス）が聞こえると，未送信の発話をまとめて送る．
+   - キーワード（既定：AI，Claude / クロード，Codex / コーデックス，ChatGPT / チャットGPT）が聞こえると，未送信の発話をまとめて送る．英語のキーワードは単語として一致したときだけ（`AI` は `said` に反応しない）．
    - 定期送信が ON なら，未送信の発話を一定間隔で送る（把握用．エージェントは話さない）．
-   - **Talk**：`Off` は話さずテキストで返す．`Auto` は名前を呼ばれるか Talk now で Talk に入り，AI が話し終えてから一定時間で Listen に戻る．`Always` は発話をすべてすぐに送る（1 対 1 向け）．Talk 中は名前が無くても発話がすぐ届く．
-   - **Talk now**（既定 Ctrl+Enter / ⌘+Enter）：Talk に入り，今すぐ答えるよう依頼する．**Stop speaking**（既定 Ctrl+. / ⌘+.）：AI の声を止める．ショートカットは端末にフォーカスがあっても効く．
+   - どのきっかけでも，人の発話が一定時間（既定 1.5 秒）途切れるまで待ってから送る．話している途中の文は 1 通にまとまる．
+   - **Talk**（Settings の Talk → Mode）：`Off` は話さずテキストで返す．`Auto` はキーワードが聞こえるか Send で Talk に入り，一定時間で Listen に戻る．`Always` は常に Talk（1 対 1 向け）．Talk 中はキーワードが無くても発話が届く．
+   - **Send now**（トランスクリプト下部のボタン．既定 Ctrl+Enter / ⌘+Enter）：Talk に入り，未送信の発話を待たずにすぐ送る．答えるかはエージェントが判断する．必ず答えさせたいときは端末に打つ．**Stop speaking**（既定 Ctrl+. / ⌘+.）：AI の声を止める．ショートカットは端末にフォーカスがあっても効く．
    - エージェントは長い話の前に要点を話し，「続けてもよろしいですか？」と確認する．
    - 端末に直接指示を打てる．エージェントは最新のトランスクリプトを読んでから作業し，成果物は記録フォルダに保存する．
-3. **End meeting… → End & write minutes**：聞き取りを止め，残りの発話を文字起こししてから，エージェントに `minutes.md` を書かせて終了する．**Finish now** で待たずに閉じる．
+3. **End meeting → End & write minutes**：聞き取りを止め，残りの発話を文字起こししてから，エージェントに `minutes.md` を書かせて終了する．**Finish now** で待たずに閉じる．
 
 ### Settings
 
-変更はすぐに保存・反映される（聞き取り中も）．
+変更はすぐに保存・反映される（聞き取り中も）．左の大項目を選ぶと右に項目が出る（右側だけスクロールする）．各項目の説明は項目名にマウスを乗せると出る．
 
-- Meeting audio（ループバックで取り込むスピーカー），Your microphone
-- Language（`ja` / `en` / `auto`），Transcript（`clean` / `verbatim`），区切りの無音長（秒）
-- Sending to the agent：名前が聞こえたら送る，定期送信とその間隔，Talk が続く秒数
-- Shortcuts：Talk now，Stop speaking（欄を押してからキーを押す．Esc で取り消し）
-- Agent voice：声，速度，仮想マイク，モニター出力の ON/OFF とデバイス，Test voice（自分のスピーカーだけで鳴る）
+| 大項目 | 項目 |
+|---|---|
+| Audio | Meeting audio（ループバックで取り込むスピーカー），Microphone，Language（`ja` / `en` / `auto`），Transcript（`clean` / `verbatim`），Utterance gap（発話を区切る無音，秒），Refresh devices |
+| Trigger | Keyword（ON/OFF とキーワードの一覧．1 行に 1 語，× で削除，下の欄で追加），Periodic（ON/OFF と間隔，秒），Wait for pause（送る前に待つ発話の途切れ，秒） |
+| Talk | Mode（Off / Auto / Always），Back to Listen after（Auto で Talk に入るか AI が最後に話してから Listen に戻るまで，秒），Voice，Speed，Virtual mic，Monitor（ON/OFF とデバイス），Test voice（自分のスピーカーだけで鳴る） |
+| Shortcuts | 1 行に 1 つ：Send now，Stop speaking（欄を押してからキーを押す．Esc で取り消し） |
 
 ## エージェント用 MCP ツール
 
@@ -70,10 +72,11 @@ uv run volvex voice-test "こんにちは"        # 設定した声で話す
 | `[audio] speaker` / `mic` | デバイス名の一部（`""` = 既定） |
 | `[audio] language` / `mode` / `min_silence` | 文字起こしの言語，`clean` / `verbatim`，発話を区切る無音（秒） |
 | `[behavior] talk` | `off` / `auto` / `always` |
-| `[behavior] keyword` | 名前が聞こえたら送る |
+| `[behavior] listen_after` | `auto` で Listen に戻るまでの秒数（Talk に入るか AI が最後に話してから） |
+| `[behavior] keyword` / `keywords` | キーワードが聞こえたら送るか，そのキーワードの一覧 |
 | `[behavior] periodic` / `periodic_seconds` | 定期送信とその間隔（秒） |
-| `[behavior] talk_window` | AI が話し終えてから Talk が続く秒数（`auto`） |
-| `[keys] talk` / `stop` | ショートカット（例：`Mod+Enter`．`Mod` は Windows で Ctrl，macOS で Cmd） |
+| `[behavior] pause_seconds` | きっかけの後，人の発話がこの秒数途切れてから送る（0.5〜10） |
+| `[keys] send` / `stop` | ショートカット（例：`Mod+Enter`．`Mod` は Windows で Ctrl，macOS で Cmd） |
 | `[recording] root` | 記録の既定 root（`""` = `~/.volvex/sessions`） |
 | `[recording] recent` | 最近使った root（Volvex が管理） |
 | `[voice] style_id` / `speed` | VOICEVOX の声と速度 |
@@ -82,7 +85,7 @@ uv run volvex voice-test "こんにちは"        # 設定した声で話す
 | `[voice] dir` | VOICEVOX の置き場所（`""` = `~/.volvex/voicevox`） |
 | `[voice.readings]` | 読み上げ前の置換（例：`Claude = "クロード"`） |
 | `[minutes] instructions` | 議事録の依頼文（`{minutes_path}` `{transcript_path}` `{title}`） |
-| `[[agents]]` | `name`，`kind`（`claude` / `codex`），`command`，`aliases` |
+| `[[agents]]` | `name`，`kind`（`claude` / `codex`），`command` |
 
 ## データの置き場所
 

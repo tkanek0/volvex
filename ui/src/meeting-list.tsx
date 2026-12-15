@@ -39,7 +39,7 @@ export const MeetingList = ({ meetings, currentId, viewId, onView, onNew }: Prop
         New meeting
       </button>
     </div>
-    <h2>Meetings</h2>
+    <h2>Sessions</h2>
     <ul className="session-list">
       {meetings.map((m) => (
         <li

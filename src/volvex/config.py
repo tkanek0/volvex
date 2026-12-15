@@ -20,11 +20,6 @@ AgentKind = Literal["claude", "codex"]
 HOME_DIR = Path(os.environ.get("VOLVEX_HOME", Path.home() / ".volvex"))
 CONFIG_PATH = HOME_DIR / "config.toml"
 
-DEFAULT_ALIASES: dict[AgentKind, tuple[str, ...]] = {
-    "claude": ("Claude", "クロード"),
-    "codex": ("Codex", "コーデックス"),
-}
-
 DEFAULT_MINUTES_INSTRUCTIONS = """\
 Write the minutes of this meeting in Markdown to {minutes_path}, in the language of the \
 meeting. Base them on the whole transcript in {transcript_path} (read it again in full). \
@@ -52,19 +47,22 @@ min_silence = 0.5
 
 [behavior]
 # When the agent may talk in the meeting: "off" (never; it replies in text), "auto" (after
-# it is addressed by name or Talk now, until talk_window seconds pass after it last spoke)
-# or "always" (every utterance is sent at once, e.g. one-to-one use).
+# a keyword is heard or Send; back to listening listen_after seconds after it last spoke)
+# or "always" (every utterance is sent, e.g. one-to-one use).
 talk = "auto"
-# Send undelivered utterances when the agent's name (aliases) is heard.
+listen_after = 20
+# Sending triggers. A triggered send waits until nobody has spoken for pause_seconds.
+# keyword: send when one of keywords is heard (English words match whole words only).
 keyword = true
-# Also send undelivered utterances every periodic_seconds, for context.
+keywords = ["AI", "Claude", "クロード", "Codex", "コーデックス", "ChatGPT", "チャットGPT"]
+# periodic: also send undelivered utterances every periodic_seconds, for context.
 periodic = true
 periodic_seconds = 180
-talk_window = 20
+pause_seconds = 1.5
 
 [keys]
 # Shortcuts in the Volvex window. "Mod" is Ctrl on Windows / Linux and Cmd on macOS.
-talk = "Mod+Enter"  # Talk now: enter Talk and send the latest utterances
+send = "Mod+Enter"  # Send: enter Talk and send the latest utterances now
 stop = "Mod+."      # stop the agent's voice
 
 [voice]
@@ -103,19 +101,16 @@ recent = []
 # Agents a meeting can be started with.
 # kind: "claude" or "codex"; decides which options Volvex appends to the command.
 # command: the launch command (a wrapper that passes its arguments on works too).
-# aliases: names that, when heard in the meeting, hand the conversation to the agent.
 
 [[agents]]
 name = "Claude"
 kind = "claude"
 command = ["claude"]
-aliases = ["Claude", "クロード"]
 
 [[agents]]
 name = "Codex"
 kind = "codex"
 command = ["codex"]
-aliases = ["Codex", "コーデックス"]
 """
 
 
@@ -140,6 +135,8 @@ class AudioConfig:
 
 TalkMode = Literal["off", "auto", "always"]
 
+DEFAULT_KEYWORDS = ("AI", "Claude", "クロード", "Codex", "コーデックス", "ChatGPT", "チャットGPT")
+
 
 @dataclass
 class BehaviorConfig:
@@ -147,17 +144,22 @@ class BehaviorConfig:
 
     Attributes:
         talk: ``off``, ``auto`` or ``always`` (see the default config file).
-        keyword: Send when an alias is heard.
+        listen_after: Seconds after entering Talk or the agent's last speech until
+            ``auto`` goes back to Listen.
+        keyword: Send when one of ``keywords`` is heard.
+        keywords: Words that may address the agent.
         periodic: Send undelivered utterances every ``periodic_seconds``.
         periodic_seconds: Interval of periodic sends.
-        talk_window: Seconds Talk lasts after the agent last spoke (``auto``).
+        pause_seconds: Silence of every speaker that a triggered send waits for.
     """
 
     talk: TalkMode = "auto"
+    listen_after: int = 20
     keyword: bool = True
+    keywords: list[str] = field(default_factory=lambda: list(DEFAULT_KEYWORDS))
     periodic: bool = True
     periodic_seconds: int = 180
-    talk_window: int = 20
+    pause_seconds: float = 1.5
 
 
 @dataclass
@@ -165,11 +167,11 @@ class KeysConfig:
     """Shortcuts in the Volvex window (``Mod`` = Ctrl, or Cmd on macOS).
 
     Attributes:
-        talk: Talk now.
+        send: Send.
         stop: Stop the agent's voice.
     """
 
-    talk: str = "Mod+Enter"
+    send: str = "Mod+Enter"
     stop: str = "Mod+."
 
 
@@ -235,13 +237,11 @@ class AgentPreset:
         name: Display name, unique among agents.
         kind: Which agent the command runs.
         command: Launch command and its own options.
-        aliases: Names that hand the conversation to the agent when heard.
     """
 
     name: str
     kind: AgentKind
     command: tuple[str, ...]
-    aliases: tuple[str, ...]
 
 
 @dataclass
@@ -298,13 +298,10 @@ def _parse_agent(raw: dict[str, Any]) -> AgentPreset:
     command = raw.get("command")
     if not isinstance(command, list) or not command:
         raise ValueError(f"agent {raw.get('name')!r}: command must be a non-empty list")
-    agent_kind = cast("AgentKind", kind)
-    aliases = raw.get("aliases")
     return AgentPreset(
         name=str(raw["name"]),
-        kind=agent_kind,
+        kind=cast("AgentKind", kind),
         command=tuple(str(c) for c in command),
-        aliases=tuple(str(a) for a in aliases) if aliases else DEFAULT_ALIASES[agent_kind],
     )
 
 

@@ -40,6 +40,7 @@ class Volvex:
         self.meetings = MeetingManager(config, emit)
         self.voice = VoiceOutput(config, emit)
         self.meetings.voice = self.voice
+        self.meetings.quiet_since = self._quiet_since
         self._transcriber: CohereLocalTranscriber | None = None
         self._listener: Any = None  # volvex.pipeline.Listener, imported lazily
         self._listen_status: ListenStatus = "off"
@@ -56,12 +57,7 @@ class Volvex:
             "behavior": asdict(self.config.behavior),
             "keys": asdict(self.config.keys),
             "agents": [
-                {
-                    "name": a.name,
-                    "kind": a.kind,
-                    "command": list(a.command),
-                    "aliases": list(a.aliases),
-                }
+                {"name": a.name, "kind": a.kind, "command": list(a.command)}
                 for a in self.config.agents
             ],
             "recording": {
@@ -169,6 +165,10 @@ class Volvex:
             self._notice("error", f"Could not start listening:\n{traceback.format_exc()}")
             self._set_status("off")
 
+    def _quiet_since(self) -> float | None:
+        listener = self._listener
+        return listener.quiet_since() if listener is not None and listener.running else 0.0
+
     def _capture_settings(self) -> tuple[list[AudioSource], VadConfig]:
         from volvex.audio import SoundcardSource, find_loopback, find_microphone
         from volvex.vad import VadConfig
@@ -240,7 +240,7 @@ class Volvex:
         """Change and persist window shortcuts.
 
         Args:
-            values: Keys of ``KeysConfig`` to change (e.g. ``{"talk": "Mod+Enter"}``).
+            values: Keys of ``KeysConfig`` to change (e.g. ``{"send": "Mod+Enter"}``).
         """
         keys = self.config.keys
         changed = {k: str(v) for k, v in values.items() if k in asdict(keys)}

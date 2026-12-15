@@ -65,6 +65,18 @@ class Listener:
         self._swap_lock = threading.Lock()
         self._captures: list[threading.Thread] = []
         self._worker: threading.Thread | None = None
+        self._activity_lock = threading.Lock()
+        self._open: set[str] = set()
+        self._untranscribed = 0
+        self._heard_at = 0.0
+
+    def quiet_since(self) -> float | None:
+        """When speech was last heard, or None while someone speaks or a segment awaits text.
+
+        Delivery waits on this so that one message carries a whole turn of speech.
+        """
+        with self._activity_lock:
+            return None if self._open or self._untranscribed else self._heard_at
 
     @property
     def running(self) -> bool:
@@ -158,16 +170,25 @@ class Listener:
             for block in source.blocks(stop):
                 if self._mute is not None and self._mute(source.label, block.captured_at):
                     block = AudioBlock(np.zeros_like(block.samples), block.captured_at)
-                segment = segmenter.feed(block)
-                if segment is not None:
-                    self._segments.put(segment)
-            tail = segmenter.flush()
-            if tail is not None:
-                self._segments.put(tail)
+                self._queue(segmenter.feed(block), source.label, segmenter.in_speech)
+            self._queue(segmenter.flush(), source.label, False)
         except Exception:  # noqa: BLE001 - report and shut the whole pipeline down
             self._on_error(f"capture '{source.label}' failed:\n{traceback.format_exc()}")
             self._stop.set()
             stop.set()  # ends the sibling captures too
+            self._queue(None, source.label, False)
+
+    def _queue(self, segment: SpeechSegment | None, label: str, in_speech: bool) -> None:
+        """Queue a finished segment and track who is speaking for ``quiet_since``."""
+        with self._activity_lock:
+            if segment is not None:
+                self._untranscribed += 1
+                self._segments.put(segment)
+            if in_speech:
+                self._open.add(label)
+            elif label in self._open:
+                self._open.discard(label)
+                self._heard_at = time.time()
 
     def _work_loop(self) -> None:
         while not self._abort.is_set():
@@ -182,6 +203,9 @@ class Listener:
                 self._process(segment)
             except Exception:  # noqa: BLE001 - one bad segment must not kill the listener
                 self._on_error(f"transcription failed:\n{traceback.format_exc()}")
+            finally:
+                with self._activity_lock:
+                    self._untranscribed -= 1
 
     def _process(self, segment: SpeechSegment) -> None:
         if self._segment_dir is not None:

@@ -29,7 +29,7 @@ from volvex.transcript import LoggedUtterance, MeetingLog, Utterance
 Event = dict[str, Any]
 MeetingState = Literal["live", "ending", "ended"]
 MinutesState = Literal["none", "writing", "done", "skipped", "failed"]
-RequestKind = Literal["addressed", "talk", "ask", "periodic", "minutes"]
+RequestKind = Literal["addressed", "talk", "periodic", "minutes"]
 Channel = Callable[[Event], None]
 """Pushes ``{"content", "meta"}`` to the agent's channel (see volvex.channel)."""
 
@@ -64,8 +64,8 @@ save files you produce in the record folder.
 - To say something in the meeting, call the volvex `speak` tool. Only text passed to \
 `speak` is heard by the participants; your normal replies are visible to the user only.
 - Speak only when a [Volvex] message allows it and you are certain that you are being \
-asked for your input. Your name also comes up when people merely talk about you; that is \
-not a request. If you are not sure, stay silent and say why in one line of normal reply.
+asked for your input. Your name, or a word like "AI", also comes up when people merely \
+talk about it; that is not a request. If you are not sure, stay silent and say why in one line of normal reply.
 - The first time you speak in a meeting, make clear that you are an AI assistant. Speak \
 conversationally, in the language of the meeting; no markdown, lists or URLs in speech. \
 Usually say two or three sentences. When a full answer needs more, do not cut its \
@@ -80,15 +80,14 @@ normal reply instead of speaking.
 
 _REQUEST_TEXT: dict[RequestKind, str] = {
     "addressed": (
-        "Your name came up in the meeting. Respond only if you are certain they are asking "
-        "you; otherwise stay silent."
+        "A word that may address you (e.g. your name) came up in the meeting. Respond only "
+        "if you are certain they are asking you; otherwise stay silent."
     ),
     "talk": (
         "You are in a live exchange (Talk): these utterances may be meant for you even "
         "without your name. Respond if they continue the exchange with you, e.g. an answer "
         "to your question; otherwise stay silent."
     ),
-    "ask": "The user asks you to respond in the meeting now.",
     "periodic": (
         "Periodic update for context only: do not speak, and reply with one short line at most."
     ),
@@ -97,6 +96,8 @@ _REQUEST_TEXT: dict[RequestKind, str] = {
 _TALK_OFF = " Talking is off now: reply to the user in text instead of speaking."
 
 _TITLE_UNSAFE = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
+
+_WORD_EDGE = "[A-Za-z0-9]"
 
 
 @dataclass
@@ -133,6 +134,7 @@ class Meeting:
     delivered_at: float = field(default_factory=time.time)
     talk_until: float = 0.0
     talking: bool = False
+    send_now: bool = False
     channel: Channel | None = None
     pending: list[_Request] = field(default_factory=list)
     minutes_requested_at: float = 0.0
@@ -173,6 +175,21 @@ class Meeting:
         }
 
 
+def _mentions(text: str, keywords: list[str]) -> bool:
+    """Whether ``text`` contains a keyword; ASCII keywords match only as whole words."""
+    for keyword in (k.strip() for k in keywords):
+        if not keyword:
+            continue
+        pattern = re.escape(keyword)
+        if re.fullmatch(_WORD_EDGE, keyword[0]):
+            pattern = f"(?<!{_WORD_EDGE}){pattern}"
+        if re.fullmatch(_WORD_EDGE, keyword[-1]):
+            pattern = f"{pattern}(?!{_WORD_EDGE})"
+        if re.search(pattern, text, re.IGNORECASE):
+            return True
+    return False
+
+
 def _folder_name(title: str, started_at: float) -> str:
     safe = _TITLE_UNSAFE.sub(" ", title).strip(" .") or "meeting"
     return f"{datetime.fromtimestamp(started_at):%Y-%m-%d-%H%M}-{'-'.join(safe.split())}"
@@ -196,6 +213,8 @@ class MeetingManager:
         """Set by the server once it knows its port, e.g. ``http://127.0.0.1:1234``."""
         self.voice: Any = None
         """Speech output (``say(text) -> str | None`` error, ``stop()``); set by the core."""
+        self.quiet_since: Callable[[], float | None] = lambda: 0.0
+        """When speech was last heard, None while someone speaks; set by the core."""
         self._closed = threading.Event()
         threading.Thread(target=self._tick_loop, name="meeting-ticker", daemon=True).start()
 
@@ -394,7 +413,7 @@ class MeetingManager:
             self._refresh_talking(meeting)
 
     def set_behavior(self, values: dict[str, Any]) -> None:
-        """Change and persist delivery settings (talk mode, keyword, periodic sends).
+        """Change and persist delivery settings (talk mode, sending triggers, pause).
 
         Args:
             values: Keys of ``BehaviorConfig`` to change.
@@ -402,12 +421,16 @@ class MeetingManager:
         if "talk" in values:
             self.set_talk(str(values.pop("talk")))
         behavior = self._config.behavior
-        changed = {}
+        changed: dict[str, Any] = {}
         for key, value in values.items():
             if key in ("keyword", "periodic"):
                 changed[key] = bool(value)
-            elif key in ("periodic_seconds", "talk_window"):
+            elif key in ("periodic_seconds", "listen_after"):
                 changed[key] = max(5, int(value))
+            elif key == "pause_seconds":
+                changed[key] = min(10.0, max(0.5, float(value)))
+            elif key == "keywords":
+                changed[key] = [k for k in (str(v).strip() for v in value) if k]
         if not changed:
             return
         for key, value in changed.items():
@@ -430,8 +453,8 @@ class MeetingManager:
         meeting.channel = channel
         self._update(meeting)
 
-    def talk_now(self) -> str:
-        """Enter Talk and send the latest utterances, asking the agent to respond now.
+    def send_now(self) -> str:
+        """Enter Talk and send the latest utterances now, without waiting for a pause.
 
         Returns:
             A short status for the UI.
@@ -442,7 +465,8 @@ class MeetingManager:
         if meeting.agent is None or meeting.agent.state != "running":
             return "The meeting's agent is not running."
         self._enter_talk(meeting)
-        self._request(meeting, "ask")
+        meeting.send_now = True
+        self._request(meeting, "talk")
         return "Sent to the agent." if meeting.channel else "Sent as soon as the agent is idle."
 
     def speak(self, meeting: Meeting, text: str) -> str:
@@ -483,10 +507,8 @@ class MeetingManager:
         if self._talk_active(meeting, time.time()):
             self._request(meeting, "talk")
             return
-        text = utterance.text.casefold()
-        if self._config.behavior.keyword and any(
-            alias.casefold() in text for alias in meeting.preset.aliases
-        ):
+        behavior = self._config.behavior
+        if behavior.keyword and _mentions(utterance.text, behavior.keywords):
             self._enter_talk(meeting)
             self._request(meeting, "addressed")
 
@@ -498,14 +520,14 @@ class MeetingManager:
 
     def _enter_talk(self, meeting: Meeting) -> None:
         if self._config.behavior.talk == "auto":
-            meeting.talk_until = time.time() + self._config.behavior.talk_window
+            meeting.talk_until = time.time() + self._config.behavior.listen_after
             self._refresh_talking(meeting)
 
     def _refresh_talking(self, meeting: Meeting) -> None:
         now = time.time()
         if self.voice is not None and self.voice.is_active(now):
-            # Speaking is Talk, which lasts until talk_window seconds after the voice stops.
-            meeting.talk_until = max(meeting.talk_until, now + self._config.behavior.talk_window)
+            # Speaking is Talk, which lasts until listen_after seconds after the voice stops.
+            meeting.talk_until = max(meeting.talk_until, now + self._config.behavior.listen_after)
         talking = meeting.state == "live" and self._talk_active(meeting, now)
         if talking != meeting.talking:
             meeting.talking = talking
@@ -540,7 +562,11 @@ class MeetingManager:
         ):
             self._request(meeting, "periodic")
         idle = agent.idle()
-        if meeting.pending and (meeting.channel is not None or (idle and agent.ready_for_input())):
+        if (
+            meeting.pending
+            and self._paused(meeting)
+            and (meeting.channel is not None or (idle and agent.ready_for_input()))
+        ):
             self._deliver(meeting)
             return
         if (
@@ -553,6 +579,16 @@ class MeetingManager:
             meeting.minutes = "done"
             self._stop_agent(meeting)
             self._update(meeting)
+
+    def _paused(self, meeting: Meeting) -> bool:
+        """Whether pending requests may go: Send, the end, or nobody spoke for a while."""
+        if meeting.send_now or meeting.state != "live":
+            return True
+        quiet_since = self.quiet_since()
+        return (
+            quiet_since is not None
+            and time.time() - quiet_since >= self._config.behavior.pause_seconds
+        )
 
     def _request(self, meeting: Meeting, kind: RequestKind) -> None:
         if meeting.agent is None or meeting.agent.state != "running":
@@ -576,6 +612,7 @@ class MeetingManager:
         else:
             sent = meeting.agent.submit(message, _MESSAGE_HEADER)
         if sent:
+            meeting.send_now = False
             if entries:
                 meeting.delivered_seq = entries[-1].seq
             meeting.delivered_at = time.time()

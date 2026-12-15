@@ -198,8 +198,8 @@ async def _handle(core: Volvex, ws: WebSocket, message: dict[str, Any]) -> None:
         await asyncio.to_thread(meetings.set_behavior, dict(message.get("behavior", {})))
     elif kind == "set_keys":
         await asyncio.to_thread(core.set_keys, dict(message.get("keys", {})))
-    elif kind == "talk_now":
-        status = meetings.talk_now()
+    elif kind == "send":
+        status = meetings.send_now()
         await ws.send_json({"type": "notice", "level": "info", "text": status})
     elif kind == "listen":
         core.set_listening(bool(message.get("on")))

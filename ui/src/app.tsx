@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
 import { connect } from "./api";
-import { AudioSettings } from "./audio-settings";
+import { SettingsDialog } from "./settings-dialog";
 import { MeetingList } from "./meeting-list";
 import { NewMeetingDialog } from "./new-meeting-dialog";
 import { initialState, reducer } from "./store";
@@ -8,22 +8,9 @@ import { TerminalPane } from "./terminal-pane";
 import { display, matches, setBound } from "./keys";
 import { createTerminals } from "./terminals";
 import { TranscriptPane } from "./transcript-pane";
-import type { ListenStatus, TalkMode, Utterance } from "./types";
-
-const LISTEN_LABEL: Record<ListenStatus, string> = {
-  off: "Resume listening",
-  loading: "Loading model…",
-  on: "Pause listening",
-  stopping: "Finishing…",
-};
+import type { Utterance } from "./types";
 
 const NO_UTTERANCES: Utterance[] = [];
-
-const TALK_MODES: { mode: TalkMode; label: string; title: string }[] = [
-  { mode: "off", label: "Off", title: "The agent never talks; it replies in its terminal" },
-  { mode: "auto", label: "Auto", title: "The agent talks after it is addressed or Talk now, then goes back to listening" },
-  { mode: "always", label: "Always", title: "Every utterance goes to the agent at once and it may talk (one-to-one use)" },
-];
 
 /** Rough terminal size for a new agent, before its pane can measure itself. */
 const estimateTerminalSize = (): { cols: number; rows: number } => {
@@ -59,15 +46,15 @@ export const App = () => {
   const current = state.meetings.find((m) => m.id === state.currentId) ?? null;
   const live = current?.state === "live";
   const agentRunning = live && current?.agentState === "running";
-  const talkNow = useCallback(() => connection.send({ type: "talk_now" }), [connection]);
+  const send = useCallback(() => connection.send({ type: "send" }), [connection]);
   const stopSpeech = useCallback(() => connection.send({ type: "stop_speech" }), [connection]);
   const { keys } = state;
 
   useEffect(() => {
-    setBound([keys.talk, keys.stop]);
+    setBound([keys.send, keys.stop]);
     const onKey = (e: KeyboardEvent): void => {
       if ((e.target as HTMLElement | null)?.closest(".key-capture")) return;
-      const action = matches(e, keys.talk) ? talkNow : matches(e, keys.stop) ? stopSpeech : null;
+      const action = matches(e, keys.send) ? send : matches(e, keys.stop) ? stopSpeech : null;
       if (action !== null) {
         e.preventDefault();
         action();
@@ -75,7 +62,7 @@ export const App = () => {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [keys, talkNow, stopSpeech]);
+  }, [keys, send, stopSpeech]);
 
   useEffect(() => {
     // Info notices fade on their own; errors stay until dismissed.
@@ -98,55 +85,6 @@ export const App = () => {
           {state.connected ? "connected" : "reconnecting…"}
         </span>
         <span className="spacer" />
-        {current && (
-          <span className="live-target">
-            {current.state === "live" ? "● " : ""}
-            {current.title} · {current.agent}
-            {current.agentState === "running" && (current.channel ? " · channel" : " · terminal")}
-            {current.pending.length > 0 && " · sending…"}
-          </span>
-        )}
-        <button
-          className={state.listen === "on" ? "listening" : ""}
-          disabled={!live || state.listen === "loading" || state.listen === "stopping"}
-          onClick={() => connection.send({ type: "listen", on: state.listen === "off" })}
-        >
-          {state.listen === "on" && <span className="rec-dot" />}
-          {LISTEN_LABEL[state.listen]}
-        </button>
-        {state.behavior !== null && (
-          <span className="segmented" title="When the agent may talk in the meeting">
-            <span className="segmented-label">Talk</span>
-            {TALK_MODES.map(({ mode, label, title }) => (
-              <button
-                key={mode}
-                className={state.behavior?.talk === mode ? "on" : ""}
-                title={title}
-                onClick={() => connection.send({ type: "set_behavior", behavior: { talk: mode } })}
-              >
-                {label}
-              </button>
-            ))}
-          </span>
-        )}
-        {live && (
-          <span className={`mode-badge ${current?.talking ? "talk" : ""}`}>
-            {current?.talking ? "● Talk" : "● Listen"}
-          </span>
-        )}
-        {state.voice?.speaking || (state.voice?.queued ?? 0) > 0 ? (
-          <button className="danger" onClick={stopSpeech} title={`Stop the agent's voice (${display(keys.stop)})`}>
-            ■ Speaking{(state.voice?.queued ?? 0) > 0 ? ` (+${state.voice?.queued})` : ""} – stop
-          </button>
-        ) : null}
-        <button
-          className="primary"
-          disabled={!agentRunning}
-          onClick={talkNow}
-          title="Enter Talk and send the latest utterances to the agent"
-        >
-          Talk now{keys.talk && ` (${display(keys.talk)})`}
-        </button>
         <button onClick={() => setDialog("audio")} disabled={state.audio === null}>
           Settings
         </button>
@@ -164,9 +102,17 @@ export const App = () => {
           viewId={state.viewId}
           terminals={terminals}
           connection={connection}
+          speaking={state.voice?.speaking || (state.voice?.queued ?? 0) > 0 ? (state.voice?.queued ?? 0) : null}
+          stopTitle={`Stop the agent's voice (${display(keys.stop)})`}
+          onStopSpeech={stopSpeech}
         />
         <TranscriptPane
           utterances={(viewed && state.transcripts[viewed.id]) || NO_UTTERANCES}
+          listen={state.listen}
+          canListen={live}
+          onListen={(on) => connection.send({ type: "listen", on })}
+          canSend={agentRunning && viewed?.id === current?.id}
+          onSend={send}
         />
       </div>
       <footer className="statusbar">
@@ -179,12 +125,6 @@ export const App = () => {
         <span>
           Language: <b>{state.audio?.language ?? "—"}</b>
         </span>
-        <span className="spacer" />
-        {viewed && (
-          <span>
-            Record: <b>{viewed.dir}</b>
-          </span>
-        )}
       </footer>
       <div className="notices">
         {state.notices.map((n) => (
@@ -194,13 +134,12 @@ export const App = () => {
         ))}
       </div>
       {dialog === "audio" && state.audio !== null && state.behavior !== null && (
-        <AudioSettings
+        <SettingsDialog
           audio={state.audio}
           behavior={state.behavior}
           keys={state.keys}
           voice={state.voice}
           devices={state.devices}
-          configPath={state.configPath}
           onChangeAudio={(audio) => connection.send({ type: "set_audio", audio })}
           onChangeBehavior={(behavior) => connection.send({ type: "set_behavior", behavior })}
           onChangeKeys={(keys) => connection.send({ type: "set_keys", keys })}
