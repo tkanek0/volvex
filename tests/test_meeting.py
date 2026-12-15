@@ -51,6 +51,7 @@ def test_auto_enters_talk_on_name_and_sends_follow_ups(setup) -> None:
     say(meeting, "はい、続けて")
     deliver(manager, meeting)
     assert sent[-1]["meta"]["kinds"] == "talk"
+    assert "when unsure, stay silent" in sent[-1]["content"]
     meeting.talk_until = time.time() - 1
     manager._refresh_talking(meeting)
     assert not meeting.talking
@@ -82,6 +83,7 @@ def test_triggered_sends_wait_for_a_pause_but_send_does_not(setup) -> None:
     manager.send_now()
     manager._tick(meeting)
     assert sent[-1]["meta"]["kinds"] == "talk"
+    assert "the user pressed Send now" in sent[-1]["content"]
     assert not meeting.send_now
 
 
@@ -90,7 +92,7 @@ def test_off_sends_name_for_a_text_reply_only(setup) -> None:
     manager.set_talk("off")
     say(meeting, "Claude, any idea?")
     deliver(manager, meeting)
-    assert "reply to the user in text" in sent[-1]["content"]
+    assert "State: Listen (Talk mode Off)" in sent[-1]["content"]
     assert not meeting.talking
     assert manager.speak(meeting, "hello").startswith("Not spoken")
 
@@ -101,6 +103,7 @@ def test_always_sends_every_utterance(setup) -> None:
     say(meeting, "これ見て")
     deliver(manager, meeting)
     assert sent[-1]["meta"]["kinds"] == "talk"
+    assert "when unsure, speak" in sent[-1]["content"]
 
 
 def test_periodic_sends_undelivered_utterances(setup) -> None:

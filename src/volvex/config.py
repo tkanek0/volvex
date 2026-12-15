@@ -46,9 +46,10 @@ mode = "clean"
 min_silence = 0.5
 
 [behavior]
-# When the agent may talk in the meeting: "off" (never; it replies in text), "auto" (after
-# a keyword is heard or Send; back to listening listen_after seconds after it last spoke)
-# or "always" (every utterance is sent, e.g. one-to-one use).
+# Talk mode: whether the agent is in Listen (does not speak) or Talk. "off" (always Listen;
+# it replies in text), "auto" (Talk after a keyword or Send now, back to Listen listen_after
+# seconds after it last spoke; when unsure it stays silent) or "always" (always Talk; it
+# answers every turn, and when unsure it speaks).
 talk = "auto"
 listen_after = 20
 # Sending triggers. A triggered send waits until nobody has spoken for pause_seconds.

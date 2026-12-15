@@ -63,9 +63,19 @@ with that meeting context. Answer in a normal reply, do not speak unless asked t
 save files you produce in the record folder.
 - To say something in the meeting, call the volvex `speak` tool. Only text passed to \
 `speak` is heard by the participants; your normal replies are visible to the user only.
-- Speak only when a [Volvex] message allows it and you are certain that you are being \
-asked for your input. Your name, or a word like "AI", also comes up when people merely \
-talk about it; that is not a request. If you are not sure, stay silent and say why in one line of normal reply.
+- You are either in Listen or in Talk; the user's Talk mode (Off, Auto or Always) sets \
+which. Each [Volvex] message starts with your state and why it was sent.
+  - Listen: do not speak. With Talk mode Off you stay in Listen: when a message asks for \
+your input, reply in text.
+  - Talk: the utterances may be meant for you even without your name.
+  - Talk mode Auto: Volvex enters Talk when a keyword (e.g. your name, "AI") is heard or \
+the user presses Send now, and goes back to Listen after a while without an exchange. \
+Speak when you are certain you are asked or the utterances continue an exchange with you: \
+your name also comes up when people merely talk about it. When unsure, stay silent and \
+say why in one line of normal reply.
+  - Talk mode Always: you stay in Talk. Respond to each turn; stay silent only when it is \
+only fillers, backchannels or recognition noise, or clearly meant for someone else. When \
+unsure, speak.
 - The first time you speak in a meeting, make clear that you are an AI assistant. Speak \
 conversationally, in the language of the meeting; no markdown, lists or URLs in speech. \
 Usually say two or three sentences. When a full answer needs more, do not cut its \
@@ -78,22 +88,18 @@ normal reply instead of speaking.
 - At the end Volvex asks you to write the minutes.
 """
 
-_REQUEST_TEXT: dict[RequestKind, str] = {
-    "addressed": (
-        "A word that may address you (e.g. your name) came up in the meeting. Respond only "
-        "if you are certain they are asking you; otherwise stay silent."
-    ),
-    "talk": (
-        "You are in a live exchange (Talk): these utterances may be meant for you even "
-        "without your name. Respond if they continue the exchange with you, e.g. an answer "
-        "to your question; otherwise stay silent."
-    ),
-    "periodic": (
-        "Periodic update for context only: do not speak, and reply with one short line at most."
-    ),
+_REASON: dict[str, str] = {
+    "addressed": "a keyword was heard (it may not be meant for you)",
+    "talk": "you are in Talk",
+    "periodic": "periodic update, for context only (reply with one short line at most)",
 }
 
-_TALK_OFF = " Talking is off now: reply to the user in text instead of speaking."
+_STATE: dict[tuple[str, bool], str] = {
+    ("off", False): "Listen (Talk mode Off): do not speak; reply in text when asked",
+    ("auto", False): "Listen (Talk mode Auto): do not speak",
+    ("auto", True): "Talk (Talk mode Auto): when unsure, stay silent",
+    ("always", True): "Talk (Talk mode Always): when unsure, speak",
+}
 
 _TITLE_UNSAFE = re.compile(r'[<>:"/\\|?*\x00-\x1f]+')
 
@@ -630,6 +636,19 @@ class MeetingManager:
         self, meeting: Meeting, entries: list[LoggedUtterance], requests: list[_Request]
     ) -> str:
         lines = [_MESSAGE_HEADER]
+        reasons = [
+            "the user pressed Send now"
+            if r.kind == "talk" and meeting.send_now
+            else _REASON[r.kind]
+            for r in requests
+            if r.kind != "minutes"
+        ]
+        if reasons:
+            mode = self._config.behavior.talk
+            lines.append(
+                f"State: {_STATE.get((mode, meeting.talking), _STATE[(mode, mode == 'always')])}."
+            )
+            lines.append(f"Sent because: {'; '.join(dict.fromkeys(reasons))}.")
         if not entries:
             lines.append("No new utterances since your last update.")
         else:
@@ -644,21 +663,16 @@ class MeetingManager:
                     f"{len(entries)} new utterances are in {meeting.transcript_path}, lines "
                     f"{first}-{last}. Read them before answering."
                 )
-        talk_off = self._config.behavior.talk == "off"
-        for request in requests:
+        if any(r.kind == "minutes" for r in requests):
             lines.append("")
-            if request.kind == "minutes":
-                lines.append(
-                    "The meeting has ended. "
-                    + self._config.minutes_instructions.format(
-                        minutes_path=meeting.minutes_path,
-                        transcript_path=meeting.transcript_path,
-                        title=meeting.title,
-                    )
+            lines.append(
+                "The meeting has ended. "
+                + self._config.minutes_instructions.format(
+                    minutes_path=meeting.minutes_path,
+                    transcript_path=meeting.transcript_path,
+                    title=meeting.title,
                 )
-            else:
-                note = _TALK_OFF if talk_off and request.kind != "periodic" else ""
-                lines.append(_REQUEST_TEXT[request.kind] + note)
+            )
         return "\n".join(lines)
 
     def _minutes_written(self, meeting: Meeting) -> bool:

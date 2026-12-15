@@ -13,9 +13,9 @@ import type { TalkMode, Utterance } from "./types";
 const NO_UTTERANCES: Utterance[] = [];
 
 const TALK_MODES: { mode: TalkMode; label: string; title: string }[] = [
-  { mode: "off", label: "Off", title: "The agent never talks; it replies in its terminal" },
-  { mode: "auto", label: "Auto", title: "The agent talks after a keyword or Send now, then goes back to Listen" },
-  { mode: "always", label: "Always", title: "Every utterance may get a spoken answer (one-to-one use)" },
+  { mode: "off", label: "Off", title: "Always Listen: the agent never talks; it replies in its terminal" },
+  { mode: "auto", label: "Auto", title: "Talk after a keyword or Send now, then back to Listen; when unsure, the agent stays silent" },
+  { mode: "always", label: "Always", title: "Always Talk: the agent answers every turn; when unsure, it speaks" },
 ];
 
 /** Rough terminal size for a new agent, before its pane can measure itself. */
@@ -91,8 +91,8 @@ export const App = () => {
           {state.connected ? "connected" : "reconnecting…"}
         </span>
         <span className="spacer" />
-        <span className="segmented" title="When the agent may talk in the meeting">
-          <span className="segmented-label">Talk</span>
+        <span className="segmented" title="When the agent may talk: Off stays in Listen, Auto moves between Listen and Talk, Always stays in Talk">
+          <span className="segmented-label">Talk mode</span>
           {TALK_MODES.map(({ mode, label, title }) => (
             <button
               key={mode}

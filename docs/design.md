@@ -59,14 +59,14 @@ flowchart LR
 
 ### いつ送るか：タイミングと Talk
 
-送る理由（`RequestKind`）は次のとおり．同じ理由は送信待ちに 1 つだけ積み，送るときは未送信の発話すべて（長ければ `transcript.md` の行範囲）と理由ごとの依頼文をまとめる．
+送る理由（`RequestKind`）は次のとおり．同じ理由は送信待ちに 1 つだけ積み，送るときは，エージェントの状態の行と送った理由の行に，未送信の発話すべて（長ければ `transcript.md` の行範囲）を続ける．
 
-| 理由 | きっかけ | エージェントへの期待 |
-|---|---|---|
-| `addressed` | キーワード（`[behavior] keywords`）を含む発話（`keyword` が ON のとき） | 頼まれていれば答える |
-| `talk` | Talk 中の発話すべて，Send（ボタン / ショートカット） | やり取りの続きなら答える |
-| `periodic` | 未送信の発話があり，前回の送信から `periodic_seconds` 経過 | 把握するだけ（話さない） |
-| `minutes` | 会議の終了 | 議事録を書く |
+| 理由 | きっかけ |
+|---|---|
+| `addressed` | キーワード（`[behavior] keywords`）を含む発話（`keyword` が ON のとき） |
+| `talk` | Talk 中の発話すべて，Send now（ボタン / ショートカット．理由の行は「the user pressed Send now」） |
+| `periodic` | 未送信の発話があり，前回の送信から `periodic_seconds` 経過（把握用．話さない） |
+| `minutes` | 会議の終了（議事録の依頼文を添える） |
 
 - キーワードは大文字小文字を区別せず部分一致で探す．ただし英数字で始まる（終わる）キーワードは，その前（後）が英数字でないときだけ一致させる．`AI` が `said` や `email` に反応しないためで，`AIの` のような日本語との連続は一致する．
 - **発話の切れ目を待つ**：きっかけがあっても，人の発話が `pause_seconds` 途切れるまで送らない．一文ごとに送るとエージェントが毎回「黙っておく」と返して無駄が多いため，ひと続きの発言を 1 通にまとめる．途切れたかはリスナーが判定する（`Listener.quiet_since`）：どの音源の VAD も発話中でなく，文字起こし待ちのセグメントも無いときに，最後に発話が閉じた時刻を返す．発話が閉じるのは VAD の無音 `min_silence` の後なので，話し終えてから送るまでは約 `min_silence + pause_seconds`．聞き取りが止まっていれば常に途切れているとみなす．
@@ -80,7 +80,23 @@ stateDiagram-v2
   Talk --> Listen: Talk に入るか最後に話してから listen_after 秒
 ```
 
-- `[behavior] talk` が Talk に入る条件を決める．`off` は常に Listen で，`speak` を断り，依頼文に「テキストで返す」を添える．`auto` は上の状態遷移．`always` は常に Talk．
+- エージェントの状態は Listen と Talk の 2 つ．Talk mode（`[behavior] talk`）がどちらにいるかを決める：`off` は常に Listen（`speak` を断る），`auto` は上の状態遷移，`always` は常に Talk．
+- 状態ごとの振る舞いは起動時の指示（`_INSTRUCTIONS`）で一度だけ渡し，各メッセージの先頭には状態と送った理由だけを書く（状態はモードの変更で会議の途中でも変わるため毎回付ける）．状態の行には方針を数語で添え，指示から外れにくくする：
+
+| Talk mode | 状態 | 状態の行（方針） |
+|---|---|---|
+| Off | Listen | 話さない．入力を求められたらテキストで返す |
+| Auto | Listen | 話さない |
+| Auto | Talk | 頼まれていると確信できるか，自分とのやり取りの続きなら話す．迷ったら黙る |
+| Always | Talk | 毎ターン答える．相づち・ノイズだけのときや明らかに他の人宛てのときだけ黙る．迷ったら話す |
+
+```text
+[Volvex] Meeting update
+State: Talk (Talk mode Auto): when unsure, stay silent.
+Sent because: you are in Talk.
+New utterances since your last update:
+[10:02:11] others: はい、続けてください
+```
 - AI の声の再生中は Talk の期限を延ばし続けるので，「続けてもよろしいですか？」への返事も名前なしで届く．
 
 ### どう届けるか：チャネルと PTY 注入

@@ -92,8 +92,9 @@ uv run volvex app --dev        # development: the UI reloads as you edit ui/src
 2. During the meeting:
    - Say a keyword (e.g. "Claude" / "クロード" / "AI"; editable in Settings) to hand it
      everything said since its last update, once the speech pauses.
-   - **Talk** (top bar) sets when it may talk: **Off** (it replies in its terminal only), **Auto** (after
-     a keyword or Send now, until it has been quiet for a while) or **Always** (one-to-one use).
+   - **Talk mode** (top bar) sets when it may talk: **Off** (it only listens and replies in its terminal),
+     **Auto** (it talks after a keyword or Send now, until it has been quiet for a while; when unsure
+     it stays silent) or **Always** (it answers every turn; when unsure it speaks).
      In Talk every utterance reaches it, so you can simply answer its questions.
    - **Send now** (below the transcript, Ctrl+Enter / ⌘+Enter) sends the latest utterances now;
      **Ctrl+.** stops its voice.
