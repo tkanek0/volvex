@@ -213,5 +213,7 @@ async def _handle(core: Volvex, ws: WebSocket, message: dict[str, Any]) -> None:
         problem = core.voice.test()
         if problem:
             await ws.send_json({"type": "notice", "level": "error", "text": f"Voice: {problem}"})
+    elif kind == "get_levels":
+        await ws.send_json(core.levels())
     elif kind == "get_devices":
         await ws.send_json(await asyncio.to_thread(core.devices))

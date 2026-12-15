@@ -73,7 +73,8 @@ flowchart LR
 3. In the meeting app, select **CABLE Output** as the microphone. It is silent while Volvex is
    not running.
 4. `uv run volvex voice-setup` downloads VOICEVOX (~1.8 GB) after you accept its terms;
-   `uv run volvex voice-test` checks it. Pick the voice in **Settings**.
+   `uv run volvex voice-test` checks it. Pick the voice in **Settings → Talk**; **Settings → Audio** shows the whole audio route
+   with level meters and warns about wrong devices.
 
 Using VOICEVOX voices requires a credit such as `VOICEVOX:四国めたん` (shown in **Settings**).
 
@@ -85,20 +86,20 @@ uv run volvex app --browser    # same UI in the default browser
 uv run volvex app --dev        # development: the UI reloads as you edit ui/src
 ```
 
-1. **New meeting**: title, record folder (root) and agent. Listening starts with the meeting
+1. **New session**: title, record folder (root) and agent. Listening starts with the meeting
    and the agent starts in the center terminal. Answer the agent's own dialogs there (folder
    trust, updates, approvals, Claude's development channel prompt); Volvex never answers them.
 2. During the meeting:
    - Say a keyword (e.g. "Claude" / "クロード" / "AI"; editable in Settings) to hand it
      everything said since its last update, once the speech pauses.
-   - **Talk** (Settings → Talk → Mode) sets when it may talk: **Off** (it replies in its terminal only), **Auto** (after
-     a keyword or Send, until it has been quiet for a while) or **Always** (one-to-one use).
+   - **Talk** (top bar) sets when it may talk: **Off** (it replies in its terminal only), **Auto** (after
+     a keyword or Send now, until it has been quiet for a while) or **Always** (one-to-one use).
      In Talk every utterance reaches it, so you can simply answer its questions.
    - **Send now** (below the transcript, Ctrl+Enter / ⌘+Enter) sends the latest utterances now;
      **Ctrl+.** stops its voice.
    - Type instructions straight into its terminal ("research prior cases on this"). It reads
      the latest transcript first and saves what it produces in the record folder.
-3. **End meeting → End & write minutes**: the last utterances are transcribed, the agent
+3. **End session → End & write minutes**: the last utterances are transcribed, the agent
    writes `minutes.md` and exits.
 
 Records go to `<root>/<YYYY-MM-DD-HHMM>-<title>/`. Settings are in **Settings** and in

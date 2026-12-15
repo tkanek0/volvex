@@ -8,9 +8,15 @@ import { TerminalPane } from "./terminal-pane";
 import { display, matches, setBound } from "./keys";
 import { createTerminals } from "./terminals";
 import { TranscriptPane } from "./transcript-pane";
-import type { Utterance } from "./types";
+import type { TalkMode, Utterance } from "./types";
 
 const NO_UTTERANCES: Utterance[] = [];
+
+const TALK_MODES: { mode: TalkMode; label: string; title: string }[] = [
+  { mode: "off", label: "Off", title: "The agent never talks; it replies in its terminal" },
+  { mode: "auto", label: "Auto", title: "The agent talks after a keyword or Send now, then goes back to Listen" },
+  { mode: "always", label: "Always", title: "Every utterance may get a spoken answer (one-to-one use)" },
+];
 
 /** Rough terminal size for a new agent, before its pane can measure itself. */
 const estimateTerminalSize = (): { cols: number; rows: number } => {
@@ -85,6 +91,20 @@ export const App = () => {
           {state.connected ? "connected" : "reconnecting…"}
         </span>
         <span className="spacer" />
+        <span className="segmented" title="When the agent may talk in the meeting">
+          <span className="segmented-label">Talk</span>
+          {TALK_MODES.map(({ mode, label, title }) => (
+            <button
+              key={mode}
+              title={title}
+              className={state.behavior?.talk === mode ? "on" : ""}
+              disabled={state.behavior === null}
+              onClick={() => connection.send({ type: "set_behavior", behavior: { talk: mode } })}
+            >
+              {label}
+            </button>
+          ))}
+        </span>
         <button onClick={() => setDialog("audio")} disabled={state.audio === null}>
           Settings
         </button>
@@ -140,6 +160,8 @@ export const App = () => {
           keys={state.keys}
           voice={state.voice}
           devices={state.devices}
+          listen={state.listen}
+          connection={connection}
           onChangeAudio={(audio) => connection.send({ type: "set_audio", audio })}
           onChangeBehavior={(behavior) => connection.send({ type: "set_behavior", behavior })}
           onChangeKeys={(keys) => connection.send({ type: "set_keys", keys })}

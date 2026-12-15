@@ -84,13 +84,29 @@ export type VoiceState = {
   config: VoiceSettings;
   credit: string;
   home: string;
-  /** The audio route to the virtual microphone. */
-  route: { open: boolean; error: string };
+  /** The audio route to the virtual microphone, and the devices it opened. */
+  route: { open: boolean; error: string; devices: { output?: string; mic?: string; monitor?: string } };
 };
 
 export type ListenStatus = "off" | "loading" | "on" | "stopping";
 
-export type Devices = { speakers: string[]; microphones: string[] };
+export type Devices = {
+  speakers: string[];
+  microphones: string[];
+  defaults: { speakers: string; microphones: string };
+  /** Problems in the chosen route, e.g. the virtual microphone's other end chosen as the microphone. */
+  warnings: string[];
+};
+
+/** Peak levels (0-1) since the last request; null where the stream is not open. */
+export type Levels = {
+  mic: number | null;
+  output: number | null;
+  monitor: number | null;
+  meeting: number | null;
+  underruns: number;
+  drops: number;
+};
 
 export type NoticeLevel = "info" | "error";
 
@@ -122,6 +138,7 @@ export type ServerEvent =
   | ({ type: "voice" } & VoiceState)
   | { type: "voice_activity"; speaking: boolean; queued: number }
   | ({ type: "devices" } & Devices)
+  | ({ type: "levels" } & Levels)
   | { type: "term"; id: string; data: string }
   | { type: "term_replay"; id: string; data: string }
   | { type: "notice"; level: NoticeLevel; text: string };
@@ -142,6 +159,7 @@ export type ClientRequest =
   | { type: "listen"; on: boolean }
   | { type: "set_audio"; audio: Partial<AudioConfig> }
   | { type: "get_devices" }
+  | { type: "get_levels" }
   | { type: "set_voice"; voice: Partial<VoiceSettings> }
   | { type: "test_voice" }
   | { type: "stop_speech" };

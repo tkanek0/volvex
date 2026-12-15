@@ -261,6 +261,7 @@ button.wide { width: 100%; }
 .segmented button + button { border-left: none; }
 .segmented button:first-of-type { border-radius: 6px 0 0 6px; }
 .segmented button:last-child { border-radius: 0 6px 6px 0; }
+.segmented-label { color: var(--muted); font-size: 12px; margin-right: 8px; }
 .segmented button.on { background: var(--accent); border-color: var(--accent); color: #1b1c1f; font-weight: 600; }
 .mode-badge { color: var(--muted); font-size: 12px; min-width: 52px; }
 .mode-badge.talk { color: var(--ai); font-weight: 600; }
@@ -296,6 +297,35 @@ button.wide { width: 100%; }
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
   pointer-events: none;
 }
+/* ---- audio route ---- */
+.route { position: relative; width: 590px; height: 316px; margin: 12px 12px 4px; }
+.route-wires { position: absolute; inset: 0; pointer-events: none; }
+.wire { fill: none; stroke-width: 2; }
+.wire.on { stroke: var(--accent); }
+.wire.off { stroke: var(--border); stroke-dasharray: 4 4; }
+.wire.error { stroke: var(--danger); stroke-dasharray: 4 4; }
+.mixer { fill: var(--panel-2); stroke-width: 2; }
+.mixer.on { stroke: var(--accent); }
+.mixer.error { stroke: var(--danger); }
+.mixer-label { fill: var(--muted); font-size: 14px; }
+.route-node {
+  position: absolute;
+  width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel-2);
+}
+.route-node-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 18px; }
+.route-node select { width: 100%; }
+.route-note { color: var(--muted); font-size: 12px; }
+.route-app { position: absolute; }
+.route-chip { position: absolute; padding: 1px 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); font-size: 12px; }
+.meter { width: 60px; height: 6px; border-radius: 3px; background: var(--bg); overflow: hidden; flex-shrink: 0; }
+.meter > span { display: block; height: 100%; background: #6cc28a; }
 .word-list { margin: 0 12px 4px; border: 1px solid var(--border); border-radius: 6px; }
 .word-rows { max-height: 180px; overflow: auto; }
 .word-row { display: flex; align-items: center; padding: 2px 4px 2px 10px; border-bottom: 1px solid var(--border); }

@@ -23,7 +23,7 @@ export const NewMeetingDialog = ({ agents, recording, configPath, onStart, onClo
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h2>New meeting</h2>
+        <h2>New session</h2>
         <label>
           Title
           <input
@@ -74,7 +74,7 @@ export const NewMeetingDialog = ({ agents, recording, configPath, onStart, onClo
           <span className="spacer" />
           <button onClick={onClose}>Cancel</button>
           <button className="primary" disabled={!agent} onClick={start}>
-            Start meeting
+            Start session
           </button>
         </div>
       </div>

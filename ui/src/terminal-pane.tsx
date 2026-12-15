@@ -56,7 +56,7 @@ export const TerminalPane = ({
           )}
           {viewed.state === "live" && !confirmEnd && (
             <button className="danger" onClick={() => setConfirmEnd(true)}>
-              End meeting
+              End session
             </button>
           )}
           {viewed.state === "live" && confirmEnd && (
@@ -106,7 +106,7 @@ export const TerminalPane = ({
         ))}
         {viewed === null && (
           <div className="placeholder">
-            Start a meeting with “New meeting”. Its agent runs here as in a normal terminal;
+            Start one with “New session”. Its agent runs here as in a normal terminal;
             answer the agent's own dialogs (folder trust, updates, approvals) here.
           </div>
         )}

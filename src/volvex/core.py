@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from volvex.config import AudioConfig, Config, save_section
 from volvex.meeting import Event, MeetingManager
-from volvex.voice.output import VoiceOutput
+from volvex.voice.output import VoiceOutput, is_virtual
 
 if TYPE_CHECKING:
     from volvex.audio import AudioSource
@@ -254,15 +254,56 @@ class Volvex:
         self._emit({"type": "keys", "keys": asdict(keys)})
 
     def devices(self) -> Event:
-        """Available speakers and microphones."""
+        """Available speakers and microphones, the defaults, and problems in the audio route."""
         from volvex.audio.capture import list_devices
 
         found = list_devices()
+        defaults = {
+            kind: next((name[2:] for name in names if name.startswith("*")), "")
+            for kind, names in found.items()
+        }
         return {
             "type": "devices",
             "speakers": [name[2:] for name in found["speakers"]],
             "microphones": [name[2:] for name in found["microphones"]],
+            "defaults": defaults,
+            "warnings": self._route_warnings(defaults["speakers"], defaults["microphones"]),
         }
+
+    def levels(self) -> Event:
+        """Peak levels since the last call, for the meters in Settings, and route glitches."""
+        listener = self._listener
+        heard = listener.levels() if listener is not None and self._listen_status == "on" else {}
+        return {
+            "type": "levels",
+            **self.voice.router.levels(),
+            "meeting": heard.get("others"),
+            **self.voice.router.stats,
+        }
+
+    def _route_warnings(self, default_speaker: str, default_mic: str) -> list[str]:
+        audio, voice = self.config.audio, self.config.voice
+        meeting_audio = audio.speaker or default_speaker
+        mic = audio.mic or default_mic
+        warnings = []
+        if is_virtual(default_speaker):
+            warnings.append(
+                f"The Windows default speaker is '{default_speaker}': meeting sound would go "
+                "back into the meeting. Make your headphones the default output."
+            )
+        if is_virtual(meeting_audio):
+            warnings.append(
+                f"Meeting audio is '{meeting_audio}': the transcript would hear you and the "
+                "agent instead of the meeting. Choose the speaker the meeting plays on."
+            )
+        if is_virtual(mic):
+            warnings.append(
+                f"Microphone is '{mic}', the other end of the virtual microphone. Choose your "
+                "real microphone."
+            )
+        if voice.monitor and voice.monitor_device and is_virtual(voice.monitor_device):
+            warnings.append("Monitor is a virtual device: choose your headphones.")
+        return warnings
 
     def shutdown(self) -> None:
         """Stop listening and close every meeting."""

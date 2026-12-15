@@ -36,7 +36,7 @@ export const MeetingList = ({ meetings, currentId, viewId, onView, onNew }: Prop
   <aside className="sidebar">
     <div className="sidebar-actions">
       <button className="primary wide" disabled={currentId !== null} onClick={onNew}>
-        New meeting
+        New session
       </button>
     </div>
     <h2>Sessions</h2>
@@ -56,7 +56,7 @@ export const MeetingList = ({ meetings, currentId, viewId, onView, onNew }: Prop
           </span>
         </li>
       ))}
-      {meetings.length === 0 && <li className="empty">No meetings yet.</li>}
+      {meetings.length === 0 && <li className="empty">No sessions yet.</li>}
     </ul>
   </aside>
 );

@@ -143,6 +143,7 @@ class AudioRouter:
         self._stop = threading.Event()
         self._threads: list[threading.Thread] = []
         self._lock = threading.Lock()
+        self._peaks: dict[str, float] = {}
 
     @property
     def running(self) -> bool:
@@ -153,6 +154,11 @@ class AudioRouter:
     def stats(self) -> dict[str, int]:
         """Counts of audible glitches on the microphone path."""
         return {"underruns": self._mic.underruns, "drops": self._mic.drops}
+
+    def levels(self) -> dict[str, float | None]:
+        """Peak level (0-1) of each stream since the last call; None where it is not open."""
+        peaks, self._peaks = self._peaks, {name: 0.0 for name in self._peaks}
+        return {name: peaks.get(name) for name in ("mic", "output", "monitor")}
 
     def start(self, output: Any, mic: Any = None, monitor: Any = None) -> None:
         """(Re)open the streams.
@@ -167,13 +173,16 @@ class AudioRouter:
             self._stop = threading.Event()
             self._mic = MicBuffer()
             self._voice = {"output": SampleQueue()}
+            self._peaks = {"output": 0.0}
             targets: list[tuple[Callable[..., None], tuple[Any, ...]]] = [
                 (self._render, (output, "output", True))
             ]
             if monitor is not None:
                 self._voice["monitor"] = SampleQueue()
+                self._peaks["monitor"] = 0.0
                 targets.append((self._render, (monitor, "monitor", False)))
             if mic is not None:
+                self._peaks["mic"] = 0.0
                 targets.append((self._capture, (mic,)))
             self._threads = [
                 threading.Thread(
@@ -189,6 +198,7 @@ class AudioRouter:
         with self._lock:
             self._close()
             self._voice = {}
+            self._peaks = {}
 
     def play(self, samples: np.ndarray, rate: int) -> None:
         """Queue the agent's voice on the virtual microphone and the monitor."""
@@ -226,7 +236,9 @@ class AudioRouter:
         with mic.recorder(samplerate=RATE, channels=channels, blocksize=CHUNK) as recorder:
             while not stop.is_set():
                 data = recorder.record(numframes=CHUNK)
-                buffer.push(np.asarray(data, dtype=np.float32).mean(axis=1))
+                samples = np.asarray(data, dtype=np.float32).mean(axis=1)
+                self._peak("mic", samples)
+                buffer.push(samples)
 
     def _render(self, device: Any, name: str, with_mic: bool) -> None:
         stop, voice, mic = self._stop, self._voice[name], self._mic
@@ -237,4 +249,9 @@ class AudioRouter:
                     from_mic = mic.pull(CHUNK)  # pulled even when muted, to keep it current
                     if self.mic_to_meeting:
                         chunk = np.clip(chunk + from_mic, -1.0, 1.0)
+                self._peak(name, chunk)
                 player.play(chunk.reshape(-1, 1))  # one channel is copied to all of them
+
+    def _peak(self, name: str, samples: np.ndarray) -> None:
+        if name in self._peaks and len(samples):
+            self._peaks[name] = max(self._peaks[name], float(np.abs(samples).max()))

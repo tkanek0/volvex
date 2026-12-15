@@ -69,6 +69,12 @@ class Listener:
         self._open: set[str] = set()
         self._untranscribed = 0
         self._heard_at = 0.0
+        self._peaks: dict[str, float] = {}
+
+    def levels(self) -> dict[str, float]:
+        """Peak level (0-1) of each source label since the last call."""
+        peaks, self._peaks = self._peaks, {}
+        return peaks
 
     def quiet_since(self) -> float | None:
         """When speech was last heard, or None while someone speaks or a segment awaits text.
@@ -168,6 +174,9 @@ class Listener:
         segmenter = SpeechSegmenter(source.label, self._config)
         try:
             for block in source.blocks(stop):
+                if len(block.samples):
+                    peak = float(np.abs(block.samples).max())
+                    self._peaks[source.label] = max(self._peaks.get(source.label, 0.0), peak)
                 if self._mute is not None and self._mute(source.label, block.captured_at):
                     block = AudioBlock(np.zeros_like(block.samples), block.captured_at)
                 self._queue(segmenter.feed(block), source.label, segmenter.in_speech)

@@ -60,6 +60,8 @@ def test_router_mixes_mic_and_voice_and_mutes() -> None:
         router.play(np.full(RATE // 10, 0.5, dtype=np.float32), RATE)
         time.sleep(0.25)
         assert np.isclose(output.audio(), 0.75).any()  # mic + voice
+        levels = router.levels()
+        assert np.isclose(levels["mic"], 0.25) and levels["output"] >= 0.75
         assert (
             np.isclose(monitor.audio(), 0.5).any() and not np.isclose(monitor.audio(), 0.25).any()
         )
@@ -70,6 +72,7 @@ def test_router_mixes_mic_and_voice_and_mutes() -> None:
         assert not np.concatenate(output.written[tail:]).any()
     finally:
         router.close()
+    assert router.levels() == {"mic": None, "output": None, "monitor": None}
 
 
 def test_speaker_plays_through_the_sink_and_stop_clears_it() -> None:

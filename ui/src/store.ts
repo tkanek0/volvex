@@ -129,7 +129,17 @@ const applyEvent = (state: State, event: ServerEvent): State => {
         ? state
         : { ...state, voice: { ...state.voice, speaking: event.speaking, queued: event.queued } };
     case "devices":
-      return { ...state, devices: { speakers: event.speakers, microphones: event.microphones } };
+      return {
+        ...state,
+        devices: {
+          speakers: event.speakers,
+          microphones: event.microphones,
+          defaults: event.defaults,
+          warnings: event.warnings,
+        },
+      };
+    case "levels":
+      return state;
     case "notice":
       noticeId += 1;
       return {

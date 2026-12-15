@@ -18,6 +18,11 @@ _VIRTUAL_MIC_HINTS = ("CABLE Input", "BlackHole")
 TEST_TEXT = "こんにちは。ボルベックスの音声テストです。"
 
 
+def is_virtual(name: str) -> bool:
+    """Whether a device name looks like either end of a virtual audio cable."""
+    return any(hint in name.casefold() for hint in ("cable", "blackhole"))
+
+
 def _find_speaker(name: str) -> Any:
     import soundcard as sc
 
@@ -45,6 +50,7 @@ class VoiceOutput:
         self._speaking = False
         self._queued = 0
         self._route_error = ""
+        self._route_devices: dict[str, str] = {}
         self.router = AudioRouter(on_error=self._route_failed)
         self._speaker = Speaker(
             synthesize=self._synthesize,
@@ -86,6 +92,7 @@ class VoiceOutput:
             "route": {
                 "open": self.router.running and not self._route_error,
                 "error": self._route_error,
+                "devices": self._route_devices,
             },
             "home": str(voice.home),
         }
@@ -119,6 +126,7 @@ class VoiceOutput:
     def restart_route(self) -> None:
         """(Re)open the audio route with the configured devices."""
         self._route_error = ""
+        self._route_devices = {}
         try:
             output = self._virtual_mic()
             if output is None:
@@ -134,6 +142,11 @@ class VoiceOutput:
                 monitor = None
             self.router.mic_to_meeting = self._config.voice.mic_to_meeting
             self.router.start(output, mic, monitor)
+            self._route_devices = {
+                name: str(device.name)
+                for name, device in (("output", output), ("mic", mic), ("monitor", monitor))
+                if device is not None
+            }
         except Exception as exc:  # noqa: BLE001 - surface to the UI
             self.router.close()
             self._route_failed(f"Could not open the audio route: {exc}")
