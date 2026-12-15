@@ -1,9 +1,8 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import type { Connection } from "./api";
+import { isBound } from "./keys";
 
-/** Key that asks the active agent to respond; xterm must not swallow it. */
-export const ASK_KEY = "F8";
 
 type Entry = { term: Terminal; fit: FitAddon; host: HTMLDivElement | null };
 
@@ -36,7 +35,7 @@ export const createTerminals = (connection: Connection): Terminals => {
       });
       const fit = new FitAddon();
       term.loadAddon(fit);
-      term.attachCustomKeyEventHandler((e) => e.key !== ASK_KEY);
+      term.attachCustomKeyEventHandler((e) => !isBound(e)); // window shortcuts win
       term.onData((data) => connection.send({ type: "term_input", id, data }));
       entry = { term, fit, host: null };
       entries.set(id, entry);

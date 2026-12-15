@@ -11,19 +11,19 @@ import traceback
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any, Literal
 
-from loopin.config import AudioConfig, Config, save_audio
-from loopin.meeting import Event, MeetingManager
-from loopin.voice.output import VoiceOutput
+from volvex.config import AudioConfig, Config, save_section
+from volvex.meeting import Event, MeetingManager
+from volvex.voice.output import VoiceOutput
 
 if TYPE_CHECKING:
-    from loopin.audio import AudioSource
-    from loopin.transcribe.cohere_local import CohereLocalTranscriber
-    from loopin.vad import VadConfig
+    from volvex.audio import AudioSource
+    from volvex.transcribe.cohere_local import CohereLocalTranscriber
+    from volvex.vad import VadConfig
 
 ListenStatus = Literal["off", "loading", "on", "stopping"]
 
 
-class LoopIn:
+class Volvex:
     """The running application.
 
     Listening runs only while a meeting is live: starting a meeting starts it and
@@ -41,7 +41,7 @@ class LoopIn:
         self.voice = VoiceOutput(config, emit)
         self.meetings.voice = self.voice
         self._transcriber: CohereLocalTranscriber | None = None
-        self._listener: Any = None  # loopin.pipeline.Listener, imported lazily
+        self._listener: Any = None  # volvex.pipeline.Listener, imported lazily
         self._listen_status: ListenStatus = "off"
         self._lock = threading.Lock()
 
@@ -53,6 +53,8 @@ class LoopIn:
         return {
             "type": "snapshot",
             "audio": asdict(self.config.audio),
+            "behavior": asdict(self.config.behavior),
+            "keys": asdict(self.config.keys),
             "agents": [
                 {
                     "name": a.name,
@@ -76,21 +78,18 @@ class LoopIn:
 
     # ---- meetings ----------------------------------------------------------------------
 
-    def start_meeting(
-        self, title: str, root: str, agent: str, speak: bool, cols: int, rows: int
-    ) -> None:
+    def start_meeting(self, title: str, root: str, agent: str, cols: int, rows: int) -> None:
         """Start a meeting, its agent, and listening.
 
         Args:
             title: Meeting title.
             root: Root folder for the record ("" = default).
             agent: Agent preset name.
-            speak: Whether the agent may speak.
             cols: Initial terminal width.
             rows: Initial terminal height.
         """
         try:
-            self.meetings.start(title, root, agent, speak, cols, rows)
+            self.meetings.start(title, root, agent, cols, rows)
         except Exception as exc:  # noqa: BLE001 - surface to the UI
             self._notice("error", f"Could not start the meeting: {exc}")
             return
@@ -141,7 +140,7 @@ class LoopIn:
 
     def _start_listening(self) -> None:
         try:
-            from loopin.pipeline import Listener
+            from volvex.pipeline import Listener
 
             self._capture_settings()  # fail fast on a missing device, before the model loads
             if self._transcriber is None:
@@ -171,8 +170,8 @@ class LoopIn:
             self._set_status("off")
 
     def _capture_settings(self) -> tuple[list[AudioSource], VadConfig]:
-        from loopin.audio import SoundcardSource, find_loopback, find_microphone
-        from loopin.vad import VadConfig
+        from volvex.audio import SoundcardSource, find_loopback, find_microphone
+        from volvex.vad import VadConfig
 
         audio = self.config.audio
         sources: list[AudioSource] = [
@@ -227,7 +226,7 @@ class LoopIn:
         current = {**before, **{k: v for k, v in values.items() if k in before}}
         current["min_silence"] = min(3.0, max(0.2, float(current["min_silence"])))
         self.config.audio = AudioConfig(**current)
-        save_audio(self.config)
+        save_section(self.config, "audio", current)
         self._emit({"type": "audio", "audio": current})
         changed = {k for k in current if current[k] != before[k]}
         if changed & {"language", "mode"}:
@@ -237,9 +236,22 @@ class LoopIn:
                 target=self._restart_capture, name="restart-capture", daemon=True
             ).start()
 
+    def set_keys(self, values: dict[str, Any]) -> None:
+        """Change and persist window shortcuts.
+
+        Args:
+            values: Keys of ``KeysConfig`` to change (e.g. ``{"talk": "Mod+Enter"}``).
+        """
+        keys = self.config.keys
+        changed = {k: str(v) for k, v in values.items() if k in asdict(keys)}
+        for key, value in changed.items():
+            setattr(keys, key, value)
+        save_section(self.config, "keys", changed)
+        self._emit({"type": "keys", "keys": asdict(keys)})
+
     def devices(self) -> Event:
         """Available speakers and microphones."""
-        from loopin.audio.capture import list_devices
+        from volvex.audio.capture import list_devices
 
         found = list_devices()
         return {
@@ -273,7 +285,7 @@ def _transcript_options(audio: AudioConfig) -> tuple[str | None, Literal["clean"
 
 
 def _load_transcriber(audio: AudioConfig) -> CohereLocalTranscriber:
-    from loopin.transcribe.cohere_local import CohereLocalTranscriber
+    from volvex.transcribe.cohere_local import CohereLocalTranscriber
 
     language, mode = _transcript_options(audio)
     return CohereLocalTranscriber(language=language, mode=mode)

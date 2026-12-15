@@ -1,6 +1,6 @@
 """OS audio input/output."""
 
-from loopin.audio.capture import (
+from volvex.audio.capture import (
     BLOCK_SIZE,
     SAMPLE_RATE,
     AudioBlock,

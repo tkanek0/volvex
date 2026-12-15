@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from loopin.audio import SAMPLE_RATE
+from volvex.audio import SAMPLE_RATE
 
 
 def write_wav(path: Path, audio: np.ndarray) -> None:

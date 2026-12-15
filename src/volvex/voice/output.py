@@ -7,12 +7,12 @@ import traceback
 from collections.abc import Callable
 from typing import Any
 
-from loopin.config import Config, save_voice
-from loopin.voice.speaker import Speaker
-from loopin.voice.voicevox import VoicevoxEngine, is_installed
+from volvex.config import Config, save_section
+from volvex.voice.speaker import Speaker
+from volvex.voice.voicevox import VoicevoxEngine, is_installed
 
 _VIRTUAL_MIC_HINTS = ("CABLE Input", "BlackHole")
-TEST_TEXT = "こんにちは。ループインの音声テストです。"
+TEST_TEXT = "こんにちは。ボルベックスの音声テストです。"
 
 
 def _find_speaker(name: str) -> Any:
@@ -140,7 +140,8 @@ class VoiceOutput:
                 setattr(voice, key, str(values[key]))
         if "monitor" in values:
             voice.monitor = bool(values["monitor"])
-        save_voice(self._config)
+        keys = ("style_id", "speed", "output", "monitor", "monitor_device")
+        save_section(self._config, "voice", {key: getattr(voice, key) for key in keys})
         self._emit(self.state())
 
     # ---- internals ---------------------------------------------------------------------
@@ -156,7 +157,7 @@ class VoiceOutput:
 
     def _problem(self) -> str | None:
         if self._status == "missing":
-            return "the voice is not set up (run `li voice-setup`)"
+            return "the voice is not set up (run `volvex voice-setup`)"
         if self._status == "loading":
             return "the voice is still loading"
         if self._status == "error":

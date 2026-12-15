@@ -9,15 +9,14 @@ type Props = {
   onClose: () => void;
 };
 
-/** Dialog that starts a meeting: title, record folder, agent and whether it may speak. */
+/** Dialog that starts a meeting: title, record folder and agent. */
 export const NewMeetingDialog = ({ agents, recording, configPath, onStart, onClose }: Props) => {
   const [title, setTitle] = useState("");
   const [root, setRoot] = useState(recording.recent[0] ?? "");
   const [agent, setAgent] = useState(agents[0]?.name ?? "");
-  const [speak, setSpeak] = useState(false);
   const preset = agents.find((a) => a.name === agent);
   const start = (): void => {
-    onStart({ title: title.trim(), root: root.trim(), agent, speak });
+    onStart({ title: title.trim(), root: root.trim(), agent });
     onClose();
   };
 
@@ -64,10 +63,6 @@ export const NewMeetingDialog = ({ agents, recording, configPath, onStart, onClo
                 </option>
               ))}
             </select>
-          </label>
-          <label className="checkbox">
-            <input type="checkbox" checked={speak} onChange={(e) => setSpeak(e.target.checked)} />
-            Allow the agent to speak
           </label>
         </div>
         {preset && (

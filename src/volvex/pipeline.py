@@ -17,12 +17,12 @@ from pathlib import Path
 
 import numpy as np
 
-from loopin.audio import AudioSource
-from loopin.audio.capture import AudioBlock
-from loopin.transcribe import Transcriber
-from loopin.transcript import Utterance
-from loopin.vad import SpeechSegment, SpeechSegmenter, VadConfig
-from loopin.wavio import write_wav
+from volvex.audio import AudioSource
+from volvex.audio.capture import AudioBlock
+from volvex.transcribe import Transcriber
+from volvex.transcript import Utterance
+from volvex.vad import SpeechSegment, SpeechSegmenter, VadConfig
+from volvex.wavio import write_wav
 
 UtteranceHandler = Callable[[Utterance], None]
 ErrorHandler = Callable[[str], None]
@@ -38,7 +38,7 @@ class Listener:
         on_utterance: Called on the worker thread for every non-empty transcript.
         on_error: Called when a capture source fails; the listener then stops.
         vad_config: Segmentation parameters.
-        segment_dir: If given, each segment is also saved there as WAV (for ``li bench``).
+        segment_dir: If given, each segment is also saved there as WAV (for ``volvex bench``).
         mute: Audio for which this returns True is replaced by silence, e.g. the
             agent's own voice coming back through the speaker loopback.
     """

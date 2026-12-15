@@ -1,4 +1,4 @@
-"""``li app``: run the local server and show the UI in a native window (pywebview)."""
+"""``volvex app``: run the local server and show the UI in a native window (pywebview)."""
 
 from __future__ import annotations
 
@@ -8,12 +8,12 @@ import webbrowser
 
 import uvicorn
 
-from loopin.config import load_config
-from loopin.server import create_app
+from volvex.config import load_config
+from volvex.server import create_app
 
 
 def run_app(port: int = 0, mode: str = "window") -> int:
-    """Run LoopIn until the window is closed (or Ctrl+C in browser/headless modes).
+    """Run Volvex until the window is closed (or Ctrl+C in browser/headless modes).
 
     Args:
         port: Port to bind on 127.0.0.1 (0 picks a free one).
@@ -35,15 +35,15 @@ def run_app(port: int = 0, mode: str = "window") -> int:
         time.sleep(0.05)
     bound_port = server.servers[0].sockets[0].getsockname()[1]
     base = f"http://127.0.0.1:{bound_port}"
-    core.meetings.mcp_base_url = f"{base}/mcp/"
+    core.meetings.base_url = base
     url = f"{base}/?t={ui_token}"
-    print(f"LoopIn running at {base} (settings: {config.path})", flush=True)
+    print(f"Volvex running at {base} (settings: {config.path})", flush=True)
 
     try:
         if mode == "window":
             import webview
 
-            webview.create_window("LoopIn", url, width=1440, height=900, min_size=(900, 600))
+            webview.create_window("Volvex", url, width=1440, height=900, min_size=(900, 600))
             webview.start()
         else:
             if mode == "browser":

@@ -13,7 +13,7 @@ import numpy as np
 import torch
 from silero_vad import load_silero_vad
 
-from loopin.audio import BLOCK_SIZE, SAMPLE_RATE, AudioBlock
+from volvex.audio import BLOCK_SIZE, SAMPLE_RATE, AudioBlock
 
 _BLOCK_SECONDS = BLOCK_SIZE / SAMPLE_RATE
 

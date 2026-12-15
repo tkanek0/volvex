@@ -1,12 +1,17 @@
 import { useEffect, useState } from "react";
-import type { AudioConfig, Devices, VoiceSettings, VoiceState } from "./types";
+import { comboOf, display } from "./keys";
+import type { AudioConfig, Behavior, Devices, Keys, VoiceSettings, VoiceState } from "./types";
 
 type Props = {
   audio: AudioConfig;
+  behavior: Behavior;
+  keys: Keys;
   voice: VoiceState | null;
   devices: Devices | null;
   configPath: string;
   onChangeAudio: (values: Partial<AudioConfig>) => void;
+  onChangeBehavior: (values: Partial<Behavior>) => void;
+  onChangeKeys: (values: Partial<Keys>) => void;
   onChangeVoice: (values: Partial<VoiceSettings>) => void;
   onTestVoice: () => void;
   onClose: () => void;
@@ -82,16 +87,47 @@ const NumberField = ({
   );
 };
 
+/** A field that records the next key combination pressed in it (Escape cancels). */
+const KeyCapture = ({ value, onCommit }: { value: string; onCommit: (spec: string) => void }) => {
+  const [waiting, setWaiting] = useState(false);
+  return (
+    <button
+      className="key-capture"
+      onClick={() => setWaiting(true)}
+      onBlur={() => setWaiting(false)}
+      onKeyDown={(e) => {
+        if (!waiting) return;
+        e.preventDefault();
+        e.stopPropagation(); // keep Escape from closing the dialog
+        if (e.key === "Escape") {
+          setWaiting(false);
+          return;
+        }
+        const combo = comboOf(e.nativeEvent);
+        if (combo === null) return;
+        setWaiting(false);
+        if (combo !== value) onCommit(combo);
+      }}
+    >
+      {waiting ? "Press keys…" : value ? display(value) : "(none)"}
+    </button>
+  );
+};
+
 /**
  * Dialog for the global audio settings: capture devices, transcription and the agent's voice.
  * Every change is saved and applied at once; there is no Save button.
  */
 export const AudioSettings = ({
   audio,
+  behavior,
+  keys,
   voice,
   devices,
   configPath,
   onChangeAudio,
+  onChangeBehavior,
+  onChangeKeys,
   onChangeVoice,
   onTestVoice,
   onClose,
@@ -122,6 +158,14 @@ export const AudioSettings = ({
   const set = <K extends keyof AudioConfig>(key: K, value: AudioConfig[K]): void => {
     setDraft((d) => ({ ...d, [key]: value }));
     onChangeAudio({ [key]: value });
+    setSavedAt(Date.now());
+  };
+  const setBehavior = (values: Partial<Behavior>): void => {
+    onChangeBehavior(values);
+    setSavedAt(Date.now());
+  };
+  const setKey = (values: Partial<Keys>): void => {
+    onChangeKeys(values);
     setSavedAt(Date.now());
   };
   const setVoice = <K extends keyof VoiceSettings>(key: K, value: VoiceSettings[K]): void => {
@@ -175,11 +219,65 @@ export const AudioSettings = ({
             />
           </label>
         </div>
+        <h3>Sending to the agent</h3>
+        <div className="row">
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={behavior.keyword}
+              onChange={(e) => setBehavior({ keyword: e.target.checked })}
+            />
+            When its name is heard
+          </label>
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={behavior.periodic}
+              onChange={(e) => setBehavior({ periodic: e.target.checked })}
+            />
+            Every (s)
+          </label>
+          <label>
+            &nbsp;
+            <NumberField
+              value={behavior.periodic_seconds}
+              min={5}
+              max={3600}
+              step={5}
+              onCommit={(v) => setBehavior({ periodic_seconds: v })}
+            />
+          </label>
+          <label>
+            Talk lasts after the agent spoke (s)
+            <NumberField
+              value={behavior.talk_window}
+              min={5}
+              max={300}
+              step={5}
+              onCommit={(v) => setBehavior({ talk_window: v })}
+            />
+          </label>
+        </div>
+        <p className="hint">
+          In Talk every utterance is sent at once. Periodic sends are for context: the agent does
+          not talk on them.
+        </p>
+        <h3>Shortcuts</h3>
+        <div className="row">
+          <label>
+            Talk now
+            <KeyCapture value={keys.talk} onCommit={(v) => setKey({ talk: v })} />
+          </label>
+          <label>
+            Stop speaking
+            <KeyCapture value={keys.stop} onCommit={(v) => setKey({ stop: v })} />
+          </label>
+        </div>
         <h3>Agent voice (VOICEVOX)</h3>
         {voice === null || voiceDraft === null || voice.status === "missing" ? (
           <p className="hint">
-            Not set up. Run <code>uv run li voice-setup</code> once in a terminal (it asks you to
-            accept the VOICEVOX terms), then restart LoopIn.
+            Not set up. Run <code>uv run volvex voice-setup</code> once in a terminal (it asks you to
+            accept the VOICEVOX terms), then restart Volvex.
           </p>
         ) : voice.status !== "ready" ? (
           <p className="hint">{voice.status === "loading" ? "Loading voices…" : `Failed to load: ${voice.error}`}</p>

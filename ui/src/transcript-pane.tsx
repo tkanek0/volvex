@@ -6,7 +6,7 @@ const LABEL: Record<Utterance["speaker"], string> = { me: "me", others: "others"
 const clock = (seconds: number): string =>
   new Date(seconds * 1000).toLocaleTimeString([], { hour12: false });
 
-const FOLLOW_KEY = "loopin.followTranscript";
+const FOLLOW_KEY = "volvex.followTranscript";
 
 const loadFollow = (): boolean => localStorage.getItem(FOLLOW_KEY) !== "false";
 

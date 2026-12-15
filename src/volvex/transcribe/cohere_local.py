@@ -9,6 +9,8 @@ import torch
 from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
 
 NANO_MODEL_ID = "CohereLabs/cohere-transcribe-2.0-nano"
+NANO_REVISION = "d99838e261282b5198596c33d7a106ca66230ff0"
+"""Pinned so that upstream updates never trigger a new ~1 GB download at startup."""
 
 TranscriptMode = Literal["verbatim", "clean"]
 
@@ -21,6 +23,7 @@ class CohereLocalTranscriber:
 
     Args:
         model_id: Hugging Face model id.
+        revision: Model revision (commit) to load; ``None`` = latest.
         language: ISO language code, or ``None`` for auto-detection.
         mode: ``clean`` drops fillers; ``verbatim`` keeps them.
         dtype: Torch dtype for the weights; float32 is the safe choice on CPU.
@@ -30,6 +33,7 @@ class CohereLocalTranscriber:
     def __init__(
         self,
         model_id: str = NANO_MODEL_ID,
+        revision: str | None = NANO_REVISION,
         language: str | None = "ja",
         mode: TranscriptMode = "clean",
         dtype: torch.dtype = torch.float32,
@@ -37,8 +41,10 @@ class CohereLocalTranscriber:
     ) -> None:
         self._language = language
         self._mode = mode
-        self._processor = AutoProcessor.from_pretrained(model_id)
-        self._model = AutoModelForSpeechSeq2Seq.from_pretrained(model_id, dtype=dtype).to(device)
+        self._processor = AutoProcessor.from_pretrained(model_id, revision=revision)
+        self._model = AutoModelForSpeechSeq2Seq.from_pretrained(
+            model_id, revision=revision, dtype=dtype
+        ).to(device)
         self._model.eval()
         # The first call is much slower (lazy init); pay it here, not on the first utterance.
         self.transcribe(np.zeros(16_000, dtype=np.float32))

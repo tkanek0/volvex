@@ -1,7 +1,7 @@
 """VOICEVOX CORE: in-process Japanese speech synthesis.
 
 The runtime, voice models and dictionary are fetched once with VOICEVOX's own
-downloader (``li voice-setup``), which shows their terms and asks for consent. Using
+downloader (``volvex voice-setup``), which shows their terms and asks for consent. Using
 the voices requires a credit such as "VOICEVOX:四国めたん".
 """
 
@@ -104,7 +104,7 @@ class VoicevoxEngine:
 
     def __init__(self, home: Path) -> None:
         if not is_installed(home):
-            raise RuntimeError("VOICEVOX is not set up; run `li voice-setup` once.")
+            raise RuntimeError("VOICEVOX is not set up; run `volvex voice-setup` once.")
         self._home = home
         self._loop = asyncio.new_event_loop()
         threading.Thread(target=self._loop.run_forever, name="voicevox", daemon=True).start()

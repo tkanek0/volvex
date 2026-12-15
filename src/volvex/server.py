@@ -1,7 +1,7 @@
-"""Local HTTP server: UI files, the UI WebSocket, and the MCP endpoint.
+"""Local HTTP server: UI files, the UI WebSocket, the MCP endpoint and the channel stream.
 
 Binds to 127.0.0.1 only. The WebSocket can type into agent terminals, so it also
-requires a per-run secret; MCP calls require a per-session secret.
+requires a per-run secret; MCP calls and the channel stream require the meeting's secret.
 """
 
 from __future__ import annotations
@@ -17,17 +17,20 @@ from typing import Any
 
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, Response
+from starlette.responses import HTMLResponse, Response, StreamingResponse
 from starlette.routing import Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
-from loopin.config import Config
-from loopin.core import LoopIn
-from loopin.mcp_bridge import TokenGate, build_mcp
-from loopin.meeting import Event
+from volvex.config import Config
+from volvex.core import Volvex
+from volvex.mcp_bridge import TokenGate, build_mcp
+from volvex.meeting import Event
 
-UI_DIR = Path(os.environ.get("LOOPIN_UI_DIR", Path(__file__).resolve().parents[2] / "ui" / "dist"))
+_KEEPALIVE = 15.0
+"""Seconds between blank lines on an idle channel stream (the bridge times out at 60)."""
+
+UI_DIR = Path(os.environ.get("VOLVEX_UI_DIR", Path(__file__).resolve().parents[2] / "ui" / "dist"))
 
 
 class Hub:
@@ -62,7 +65,7 @@ class Hub:
         self._clients.discard(queue)
 
 
-def create_app(config: Config) -> tuple[Starlette, LoopIn, str]:
+def create_app(config: Config) -> tuple[Starlette, Volvex, str]:
     """Build the server application.
 
     Args:
@@ -72,7 +75,7 @@ def create_app(config: Config) -> tuple[Starlette, LoopIn, str]:
         The ASGI app, the core, and the UI secret (pass as ``?t=`` in the page URL).
     """
     hub = Hub()
-    core = LoopIn(config, hub.emit)
+    core = Volvex(config, hub.emit)
     ui_token = secrets.token_urlsafe(24)
     mcp = build_mcp(core.meetings)
     mcp_app = TokenGate(mcp.streamable_http_app(streamable_http_path="/"), core.meetings)
@@ -111,11 +114,36 @@ def create_app(config: Config) -> tuple[Starlette, LoopIn, str]:
         finally:
             hub.remove(queue)
 
+    async def channel(request: Request) -> Response:
+        meeting = core.meetings.by_token(request.query_params.get("token", ""))
+        if meeting is None or meeting.state == "ended":
+            return Response("unauthorized", status_code=401)
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue[Event] = asyncio.Queue()
+
+        def push(event: Event) -> None:
+            loop.call_soon_threadsafe(queue.put_nowait, event)
+
+        async def stream() -> AsyncIterator[bytes]:
+            core.meetings.attach_channel(meeting, push)
+            try:
+                while True:
+                    try:
+                        event = await asyncio.wait_for(queue.get(), _KEEPALIVE)
+                    except TimeoutError:
+                        yield b"\n"
+                        continue
+                    yield (json.dumps(event, ensure_ascii=False) + "\n").encode()
+            finally:
+                core.meetings.attach_channel(meeting, None, only_if=push)
+
+        return StreamingResponse(stream(), media_type="application/x-ndjson")
+
     async def index(_: Request) -> Response:
         page = UI_DIR / "index.html"
         if not page.exists():
             return HTMLResponse(
-                f"<h1>LoopIn UI is not built</h1><p>Run <code>npm install && npm run build</code> "
+                f"<h1>Volvex UI is not built</h1><p>Run <code>npm install && npm run build</code> "
                 f"in <code>ui/</code> (expected {page}).</p>",
                 status_code=503,
             )
@@ -124,6 +152,7 @@ def create_app(config: Config) -> tuple[Starlette, LoopIn, str]:
     routes: list[Any] = [
         Route("/", index),
         WebSocketRoute("/ws", websocket),
+        Route("/channel", channel),
         Mount("/mcp", app=mcp_app),
     ]
     if (UI_DIR / "assets").is_dir():
@@ -137,7 +166,7 @@ async def _pump(ws: WebSocket, queue: asyncio.Queue[Event]) -> None:
         await ws.send_json(await queue.get())
 
 
-async def _handle(core: LoopIn, ws: WebSocket, message: dict[str, Any]) -> None:
+async def _handle(core: Volvex, ws: WebSocket, message: dict[str, Any]) -> None:
     """Dispatch one client request. Blocking work goes to a thread."""
     kind = message.get("type")
     meetings = core.meetings
@@ -156,7 +185,6 @@ async def _handle(core: LoopIn, ws: WebSocket, message: dict[str, Any]) -> None:
             str(message.get("title", "")),
             str(message.get("root", "")),
             str(message.get("agent", "")),
-            bool(message.get("speak", False)),
             int(message.get("cols", 120)),
             int(message.get("rows", 40)),
         )
@@ -166,10 +194,12 @@ async def _handle(core: LoopIn, ws: WebSocket, message: dict[str, Any]) -> None:
         await asyncio.to_thread(meetings.finish_now, str(message.get("id")))
     elif kind == "remove_meeting":
         meetings.remove(str(message.get("id")))
-    elif kind == "set_speak":
-        meetings.set_speak(bool(message.get("on")))
-    elif kind == "ask":
-        status = meetings.ask()
+    elif kind == "set_behavior":
+        await asyncio.to_thread(meetings.set_behavior, dict(message.get("behavior", {})))
+    elif kind == "set_keys":
+        await asyncio.to_thread(core.set_keys, dict(message.get("keys", {})))
+    elif kind == "talk_now":
+        status = meetings.talk_now()
         await ws.send_json({"type": "notice", "level": "info", "text": status})
     elif kind == "listen":
         core.set_listening(bool(message.get("on")))

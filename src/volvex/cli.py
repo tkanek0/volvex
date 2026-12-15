@@ -1,4 +1,4 @@
-"""``li`` command line interface."""
+"""``volvex`` command line interface."""
 
 from __future__ import annotations
 
@@ -8,8 +8,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from loopin.audio import SAMPLE_RATE
-from loopin.transcribe import Transcriber
+from volvex.audio import SAMPLE_RATE
+from volvex.transcribe import Transcriber
 
 
 def _add_transcriber_args(parser: argparse.ArgumentParser) -> None:
@@ -22,12 +22,17 @@ def _add_transcriber_args(parser: argparse.ArgumentParser) -> None:
 def _make_transcriber(args: argparse.Namespace) -> Transcriber:
     import torch
 
-    from loopin.transcribe.cohere_local import NANO_MODEL_ID, CohereLocalTranscriber
+    from volvex.transcribe.cohere_local import (
+        NANO_MODEL_ID,
+        NANO_REVISION,
+        CohereLocalTranscriber,
+    )
 
     print("Loading transcription model...", flush=True)
     began = time.time()
     transcriber = CohereLocalTranscriber(
         model_id=args.model or NANO_MODEL_ID,
+        revision=None if args.model else NANO_REVISION,
         language=None if args.language == "auto" else args.language,
         mode=args.mode,
         dtype=getattr(torch, args.dtype),
@@ -37,14 +42,14 @@ def _make_transcriber(args: argparse.Namespace) -> Transcriber:
 
 
 def _cmd_app(args: argparse.Namespace) -> int:
-    from loopin.app import run_app
+    from volvex.app import run_app
 
     mode = "browser" if args.browser else "headless" if args.headless else "window"
     return run_app(port=args.port, mode=mode)
 
 
 def _cmd_devices(_: argparse.Namespace) -> int:
-    from loopin.audio import list_devices
+    from volvex.audio import list_devices
 
     for kind, names in list_devices().items():
         print(f"{kind}:")
@@ -54,10 +59,10 @@ def _cmd_devices(_: argparse.Namespace) -> int:
 
 
 def _cmd_listen(args: argparse.Namespace) -> int:
-    from loopin.audio import SoundcardSource, find_loopback, find_microphone
-    from loopin.pipeline import Listener
-    from loopin.transcript import TranscriptLog
-    from loopin.vad import VadConfig
+    from volvex.audio import SoundcardSource, find_loopback, find_microphone
+    from volvex.pipeline import Listener
+    from volvex.transcript import TranscriptLog
+    from volvex.vad import VadConfig
 
     sources = [SoundcardSource(find_loopback(args.speaker), label="others")]
     if not args.no_mic:
@@ -100,7 +105,7 @@ def _cmd_listen(args: argparse.Namespace) -> int:
 
 
 def _cmd_bench(args: argparse.Namespace) -> int:
-    from loopin.wavio import read_wav
+    from volvex.wavio import read_wav
 
     paths: list[Path] = []
     for raw in args.paths:
@@ -133,8 +138,8 @@ def _cmd_bench(args: argparse.Namespace) -> int:
 
 
 def _cmd_voice_setup(_: argparse.Namespace) -> int:
-    from loopin.config import load_config
-    from loopin.voice import is_installed, run_setup
+    from volvex.config import load_config
+    from volvex.voice import is_installed, run_setup
 
     home = load_config().voice.home
     print(f"Installing VOICEVOX into {home}")
@@ -147,8 +152,8 @@ def _cmd_voice_setup(_: argparse.Namespace) -> int:
 def _cmd_voice_test(args: argparse.Namespace) -> int:
     import soundcard as sc
 
-    from loopin.config import load_config
-    from loopin.voice import VoicevoxEngine
+    from volvex.config import load_config
+    from volvex.voice import VoicevoxEngine
 
     voice = load_config().voice
     engine = VoicevoxEngine(voice.home)
@@ -160,15 +165,17 @@ def _cmd_voice_test(args: argparse.Namespace) -> int:
 
 
 def main() -> None:
-    """Entry point of the ``li`` command."""
+    """Entry point of the ``volvex`` command."""
     # Device names may contain characters the console code page (e.g. cp932) cannot encode.
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
-    parser = argparse.ArgumentParser(prog="li", description="LoopIn: bring an AI into any meeting")
+    parser = argparse.ArgumentParser(
+        prog="volvex", description="Volvex: bring an AI into any meeting"
+    )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    app = sub.add_parser("app", help="open the LoopIn window (meetings, transcript, settings)")
+    app = sub.add_parser("app", help="open the Volvex window (meetings, transcript, settings)")
     app.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: any free)")
     view = app.add_mutually_exclusive_group()
     view.add_argument("--browser", action="store_true", help="use the default browser")
@@ -203,7 +210,7 @@ def main() -> None:
     voice_setup.set_defaults(func=_cmd_voice_setup)
 
     voice_test = sub.add_parser("voice-test", help="speak a sentence with the configured voice")
-    voice_test.add_argument("text", nargs="?", default="こんにちは。ループインの音声テストです。")
+    voice_test.add_argument("text", nargs="?", default="こんにちは。ボルベックスの音声テストです。")
     voice_test.set_defaults(func=_cmd_voice_test)
 
     bench = sub.add_parser("bench", help="measure transcription speed on 16 kHz WAV files")

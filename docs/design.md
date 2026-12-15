@@ -1,0 +1,103 @@
+# 設計
+
+Volvex は，PC のスピーカー出力とマイク入力の間に入り，会議の音声を AI エージェント（Claude Code / Codex）に聞かせ，エージェントの発言を音声合成して仮想マイクから会議に返すアプリ．会議ツールの API には依存しない（理由は decisions.md の 1）．
+
+## 全体構成
+
+```mermaid
+flowchart LR
+  subgraph PC
+    SPK[スピーカー<br/>ループバック] --> L
+    MIC[マイク] --> L
+    subgraph Volvex["volvex app（Python プロセス）"]
+      L[リスナー<br/>取り込み→VAD→文字起こし] --> MM[ミーティングマネージャー]
+      MM --> LOG[(transcript.md / .jsonl)]
+      MM -->|チャネル / PTY 注入| AG
+      MCP[MCP サーバー<br/>speak / get_transcript] --> MM
+      MM --> VO[音声出力<br/>VOICEVOX]
+      SRV[HTTP / WebSocket サーバー] <--> CORE[コア Volvex]
+      CORE --- MM
+      CORE --- L
+    end
+    AG[エージェント TUI<br/>claude / codex] -->|HTTP| MCP
+    VO --> CABLE[仮想マイク<br/>CABLE Input]
+    VO -.モニター.-> HP[ヘッドホン]
+    UI[UI ui/<br/>pywebview] <--> SRV
+  end
+  CABLE --> APP[会議アプリのマイク]
+```
+
+- **コア（`Volvex`，`core.py`）**：設定・リスナー・ミーティングマネージャー・音声出力をまとめる．UI の通信方式を知らず，変更は `emit` でイベントとして通知し，操作はメソッド呼び出しで受ける．
+- **サーバー（`server.py`）**：127.0.0.1 だけで待ち受ける Starlette アプリ．UI 用の WebSocket（`/ws`），UI の静的ファイル，エージェント用の MCP（`/mcp/`），チャネルの中継へのストリーム（`/channel`）を提供する．
+- **UI（`ui/`）**：React + xterm.js．`volvex app` は pywebview のウィンドウで開く（`--browser` で既定のブラウザ）．
+
+## 聞く：リスナー（`pipeline.py`）
+
+```mermaid
+flowchart LR
+  A[スピーカーのループバック<br/>label=others] --> VA[VAD]
+  B[マイク<br/>label=me] --> VB[VAD]
+  VA --> Q[発話キュー]
+  VB --> Q
+  Q --> W[文字起こしワーカー<br/>1 スレッド] --> U[Utterance]
+```
+
+- 取り込み元ごとにスレッドを分け，「自分（me）」と「相手（others）」を入力の違いで区別する（話者分離はしない）．
+- Silero VAD で 16kHz・512 サンプルのブロックを発話区間に区切る．文字起こしモデルが逐次入力に対応していないため，区間ごとに文字起こしする．
+- 文字起こしは Cohere Transcribe 2 Nano を CPU で動かす（`transcribe/cohere_local.py`）．CPU 推論は並列にしても速くならないので，ワーカーは 1 つ．モデルは版（`NANO_REVISION`）を固定して読み込み，上流の更新で起動時に再ダウンロードが走らないようにしている．
+- エージェントの声がヘッドホンからループバックに戻ってくるため，音声出力中は `others` の音を無音に置き換える（`mute`）．
+- 設定変更は聞き取りを止めずに反映する．言語とモードは次の発話から，デバイスと区切りの無音長は取り込みだけを差し替える（`replace_sources`）．
+
+## 会議：ミーティングマネージャー（`meeting.py`）
+
+- 単位は会議．同時に動く会議は 1 つ．会議ごとに記録フォルダ `<root>/<YYYY-MM-DD-HHMM>-<title>/` を作り，`transcript.md`（人が読む）と `transcript.jsonl` を発話ごとに追記する．
+- エージェントは記録フォルダではなく **root** を作業ディレクトリにして起動する．Claude はフォルダごとに信頼を確認するので，root にしておけば確認は root ごとに 1 回で済む．
+- 起動コマンドは設定のエージェントプリセット（`[[agents]]`）の `command` に，Volvex が MCP の接続先・許可するツール・会議の指示文を足したもの（`session/agents.py` の `extra_args`）．引数をそのまま渡すラッパーコマンドでも動く．
+- 終了時はエージェントに議事録（`minutes.md`）を書かせてから終了させる．
+
+### いつ送るか：タイミングと Talk
+
+送る理由（`RequestKind`）は次のとおり．同じ理由は送信待ちに 1 つだけ積み，送るときは未送信の発話すべて（長ければ `transcript.md` の行範囲）と理由ごとの依頼文をまとめる．
+
+| 理由 | きっかけ | エージェントへの期待 |
+|---|---|---|
+| `addressed` | エイリアスを含む発話（`[behavior] keyword`） | 頼まれていれば答える |
+| `talk` | Talk 中の発話すべて | やり取りの続きなら答える |
+| `ask` | Talk now（ショートカット / ボタン） | 今すぐ答える |
+| `periodic` | 未送信の発話があり，前回の送信から `periodic_seconds` 経過 | 把握するだけ（話さない） |
+| `minutes` | 会議の終了 | 議事録を書く |
+
+```mermaid
+stateDiagram-v2
+  Listen --> Talk: 名前が聞こえた / Talk now
+  Talk --> Talk: AI が話している間（窓を延長）
+  Talk --> Listen: 最後に話してから talk_window 秒
+```
+
+- `[behavior] talk` が Talk に入る条件を決める．`off` は常に Listen で，`speak` を断り，依頼文に「テキストで返す」を添える．`auto` は上の状態遷移．`always` は常に Talk．
+- AI の声の再生中は Talk の期限を延ばし続けるので，「続けてもよろしいですか？」への返事も名前なしで届く．
+
+### どう届けるか：チャネルと PTY 注入
+
+```mermaid
+flowchart LR
+  MM[ミーティングマネージャー] -->|チャネル接続済み| S["/channel ストリーム<br/>NDJSON"]
+  S --> B["volvex.channel<br/>stdio MCP サーバー"] -->|notifications/claude/channel| C[Claude]
+  MM -->|それ以外| P[PTY 注入<br/>アイドル・入力欄が空のとき] --> A[Claude / Codex]
+```
+
+- **チャネル（Claude）**：Claude は起動時に `volvex-channel`（`python -m volvex.channel`）を stdio の MCP サーバーとして立ち上げる．`--dangerously-load-development-channels=server:volvex-channel` で開発用チャネルとして読み込ませるので，起動のたびに確認が出る（ユーザーが答える）．中継は MCP の初期化が終わると Volvex の `/channel?token=…` に接続し，届いた行を `notifications/claude/channel`（`content` と `meta.kinds`）として渡す．Volvex はこの接続をもって「チャネル接続済み」とし，以後はアイドルかどうかを見ずにすぐ送る．作業中に届いたものは Claude 側が次のターンにまとめて渡す．入力欄を使わないので，ユーザーの入力と衝突せず，「ユーザーの発言」として履歴に混ざらない．
+- **PTY 注入（Codex と，チャネルが接続していないとき）**：プロンプト行が見え，`esc to interrupt` やダイアログが無い状態が 1.5 秒続き，ユーザーが 3 秒打鍵しておらず，入力欄が空のときにブラケットペーストして Enter を押す（`session/agent.py`）．ダイアログには決して入力しない．Codex は長い貼り付けを速い打鍵として読み Enter を改行にしてしまうことがあるので，文が入力欄に残っていれば 1.5 秒ごとに Enter を送り直す（最大 10 秒）．
+- **入力欄が空かの判定**（`session/agents.py`）：画面は pyte で再現する．入力欄は最後のプロンプト行（Claude は横線の直下のもの）から，空行（Codex）か横線（Claude）までの範囲．プレースホルダーや入力候補は dim か灰色で描かれるので，それ以外の文字があれば「入力あり」とする．pyte が捨てる dim 属性（SGR 2）は保持するようにしている．色が無い環境のために，Claude の `Try "…"` は文面でも見分ける．
+
+## 話す：音声出力（`voice/`）
+
+- エージェントは MCP の `speak` で話す．`speak` に渡した文だけが会議に聞こえ，通常の返答はユーザーにしか見えない．
+- VOICEVOX CORE をプロセス内で使う．同期 API は合成中に GIL を握って取り込みを止めるので，asyncio API を専用のイベントループで動かす．
+- 文ごとに分けて合成し，次の文を合成しながら今の文を再生する．出力先は仮想マイク（既定は `CABLE Input` / `BlackHole` を自動検出）と，任意でモニター（ヘッドホン）．
+- マイクの声を仮想マイクに流すのは今は Windows の「このデバイスを聴く」に任せている．
+
+## セキュリティ
+
+- サーバーは 127.0.0.1 だけで待ち受ける．UI の WebSocket はエージェントの端末に入力できるので，起動ごとに作る秘密（ウィンドウの URL の `?t=`）を要求する．
+- MCP の接続先とチャネルのストリームは会議ごとの秘密（`?token=`）で呼び出し元の会議を識別する．秘密を含むファイルは `~/.volvex/run/<id>/` に置き，会議の終了時に消す．

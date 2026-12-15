@@ -22,7 +22,7 @@ export type AgentPreset = {
 
 export type MeetingState = "live" | "ending" | "ended";
 export type MinutesState = "none" | "writing" | "done" | "skipped" | "failed";
-export type RequestKind = "addressed" | "ask" | "minutes";
+export type RequestKind = "addressed" | "talk" | "ask" | "periodic" | "minutes";
 
 export type MeetingInfo = {
   id: string;
@@ -33,7 +33,10 @@ export type MeetingInfo = {
   command: string[];
   state: MeetingState;
   agentState: "running" | "exited";
-  speak: boolean;
+  /** Whether the agent is in Talk (may respond to every utterance). */
+  talking: boolean;
+  /** Whether updates reach the agent through its channel (instead of its terminal). */
+  channel: boolean;
   pending: RequestKind[];
   minutes: MinutesState;
   startedAt: number;
@@ -49,6 +52,18 @@ export type AudioConfig = {
   mode: "clean" | "verbatim";
   min_silence: number;
 };
+
+export type TalkMode = "off" | "auto" | "always";
+
+export type Behavior = {
+  talk: TalkMode;
+  keyword: boolean;
+  periodic: boolean;
+  periodic_seconds: number;
+  talk_window: number;
+};
+
+export type Keys = { talk: string; stop: string };
 
 export type VoiceSettings = {
   style_id: number;
@@ -80,6 +95,8 @@ export type ServerEvent =
   | {
       type: "snapshot";
       audio: AudioConfig;
+      behavior: Behavior;
+      keys: Keys;
       agents: AgentPreset[];
       recording: Recording;
       configPath: string;
@@ -96,6 +113,8 @@ export type ServerEvent =
   | { type: "recording"; recording: Recording }
   | { type: "listen"; status: ListenStatus }
   | { type: "audio"; audio: AudioConfig }
+  | { type: "behavior"; behavior: Behavior }
+  | { type: "keys"; keys: Keys }
   | ({ type: "voice" } & VoiceState)
   | { type: "voice_activity"; speaking: boolean; queued: number }
   | ({ type: "devices" } & Devices)
@@ -103,7 +122,7 @@ export type ServerEvent =
   | { type: "term_replay"; id: string; data: string }
   | { type: "notice"; level: NoticeLevel; text: string };
 
-export type NewMeeting = { title: string; root: string; agent: string; speak: boolean };
+export type NewMeeting = { title: string; root: string; agent: string };
 
 /** Requests sent to the Python server. */
 export type ClientRequest =
@@ -111,8 +130,9 @@ export type ClientRequest =
   | { type: "end_meeting"; minutes: boolean }
   | { type: "finish_now"; id: string }
   | { type: "remove_meeting"; id: string }
-  | { type: "set_speak"; on: boolean }
-  | { type: "ask" }
+  | { type: "set_behavior"; behavior: Partial<Behavior> }
+  | { type: "set_keys"; keys: Partial<Keys> }
+  | { type: "talk_now" }
   | { type: "term_input"; id: string; data: string }
   | { type: "term_resize"; id: string; cols: number; rows: number }
   | { type: "listen"; on: boolean }

@@ -3,7 +3,7 @@ import type { ClientRequest, ServerEvent } from "./types";
 type Listener = (event: ServerEvent) => void;
 type StatusListener = (connected: boolean) => void;
 
-/** WebSocket connection to the local LoopIn server, reconnecting when dropped. */
+/** WebSocket connection to the local Volvex server, reconnecting when dropped. */
 export type Connection = {
   send: (request: ClientRequest) => void;
   onEvent: (listener: Listener) => () => void;

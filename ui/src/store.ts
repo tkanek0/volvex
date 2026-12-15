@@ -1,7 +1,9 @@
 import type {
   AgentPreset,
   AudioConfig,
+  Behavior,
   Devices,
+  Keys,
   ListenStatus,
   MeetingInfo,
   NoticeLevel,
@@ -16,6 +18,8 @@ export type Notice = { id: number; level: NoticeLevel; text: string };
 export type State = {
   connected: boolean;
   audio: AudioConfig | null;
+  behavior: Behavior | null;
+  keys: Keys;
   agents: AgentPreset[];
   recording: Recording;
   configPath: string;
@@ -40,6 +44,8 @@ export type Action =
 export const initialState: State = {
   connected: false,
   audio: null,
+  behavior: null,
+  keys: { talk: "", stop: "" },
   agents: [],
   recording: { defaultRoot: "", recent: [] },
   configPath: "",
@@ -68,6 +74,8 @@ const applyEvent = (state: State, event: ServerEvent): State => {
       return {
         ...state,
         audio: event.audio,
+        behavior: event.behavior,
+        keys: event.keys,
         agents: event.agents,
         recording: event.recording,
         configPath: event.configPath,
@@ -108,6 +116,10 @@ const applyEvent = (state: State, event: ServerEvent): State => {
       return { ...state, listen: event.status };
     case "audio":
       return { ...state, audio: event.audio };
+    case "behavior":
+      return { ...state, behavior: event.behavior };
+    case "keys":
+      return { ...state, keys: event.keys };
     case "voice": {
       const { type: _type, ...voice } = event;
       return { ...state, voice };

@@ -1,0 +1,25 @@
+# Volvex development principles
+
+## Coding
+
+This project is under active development. Keep the code and docs at the ideal, minimal design for what exists today.
+Adhere to **YAGNI**, **KISS**, **SRP**, and **DRY**.
+
+- Remove dead code immediately. Backward compatibility is not required, change formats and protocols freely.
+- Generalize similar logic aggressively and prefer one simple mechanism over special cases.
+- Merge similar tests and drop overly fine-grained ones. Test behavior that matters, not every branch.
+- Keep code comments minimal. When an explanation would get long, put it in `docs/` and point there.
+
+## Documentation
+
+The docs in `docs/` are written in Japanese and must always match the code.
+
+- `design.md`: architecture and the reasoning behind it, for the current state only.
+- `features.md`: what the user can do today: features, every command (CLI, app, MCP tools), settings files and their keys, and where data is stored.
+- `decisions.md`: the only place for history. Append each decision with its reason and the alternatives that were rejected; never rewrite past entries except to fix names.
+- Update the affected docs in the same turn as any change to behavior, commands, settings, structure or names, and commit them with that change. Before finishing a turn, check that the docs still describe the code.
+- Use the names the code uses: `volvex app`, the core (`Volvex`), the meeting manager, the listener, the UI (`ui/`).
+
+## Development notes
+
+- Never let tests or checks play the agent's voice on real audio devices: the user may be in a live call that uses the virtual microphone. Use fake devices or disable the voice; only the user triggers audible tests.

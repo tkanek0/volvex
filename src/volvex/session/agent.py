@@ -12,9 +12,9 @@ from typing import Literal
 
 import pyte
 
-from loopin.config import AgentPreset
-from loopin.session import pty
-from loopin.session.agents import TRAITS, AgentTraits
+from volvex.config import AgentPreset
+from volvex.session import pty
+from volvex.session.agents import TRAITS, AgentTraits
 
 AgentState = Literal["running", "exited"]
 
@@ -22,7 +22,7 @@ _REPLAY_LIMIT = 2_000_000
 """Characters of terminal output kept for clients that connect later."""
 
 _IDLE_STABLE = 1.5
-"""Seconds the prompt must stay idle before LoopIn types into it. Screens are drawn in
+"""Seconds the prompt must stay idle before Volvex types into it. Screens are drawn in
 pieces, so a prompt glimpsed mid-redraw (e.g. before a trust dialog) must not count."""
 
 _OUTPUT_QUIET = 0.5
@@ -31,8 +31,11 @@ _OUTPUT_QUIET = 0.5
 _SUBMIT_CHECK_DELAY = 1.5
 """Seconds after Enter before checking that the message actually left the input box."""
 
+_SUBMIT_GIVE_UP = 10.0
+"""Seconds after which Volvex stops pressing Enter for a message stuck in the input box."""
+
 _USER_QUIET = 3.0
-"""Seconds since the user's last keystroke before LoopIn may type into the terminal."""
+"""Seconds since the user's last keystroke before Volvex may type into the terminal."""
 
 _NOT_TYPING = frozenset({"\x1b[I", "\x1b[O"})
 """Terminal input that is not typing: focus in / focus out reports."""
@@ -42,7 +45,7 @@ class _DimScreen(pyte.Screen):
     """A pyte screen that keeps the "dim" attribute (SGR 2), which pyte drops.
 
     Agents draw placeholders in the input box dimmed; telling them from typed text
-    needs it. Dim is stored in the cell's ``blink`` flag, which LoopIn never needs.
+    needs it. Dim is stored in the cell's ``blink`` flag, which Volvex never needs.
     """
 
     def select_graphic_rendition(self, *attrs: int, **kwargs: object) -> None:
@@ -182,10 +185,10 @@ class AgentProcess:
         )
 
     def ready_for_input(self) -> bool:
-        """Whether LoopIn may type into the terminal now. Call periodically.
+        """Whether Volvex may type into the terminal now. Call periodically.
 
         Besides being idle, the user must not have typed for a few seconds and the
-        input box must be empty, so LoopIn's message never mixes with the user's text.
+        input box must be empty, so Volvex's message never mixes with the user's text.
         """
         return (
             self.idle()
@@ -231,13 +234,18 @@ class AgentProcess:
         if self.shows_dialog():
             return False  # never let our Enter answer a dialog
         self.write("\r")
-        time.sleep(_SUBMIT_CHECK_DELAY)
-        if (
-            self.traits.input_contains(self._lines(), marker)
-            and not self.shows_dialog()
-            and not self.user_typing()  # the input box may now hold the user's text too
-        ):
-            self.write("\r")  # the first Enter was taken as part of the paste
+        # Codex on Windows reads a long paste as fast typing and may take the Enter as a
+        # line break: press Enter again while the message still sits in the input box.
+        deadline = time.time() + _SUBMIT_GIVE_UP
+        while time.time() < deadline:
+            time.sleep(_SUBMIT_CHECK_DELAY)
+            if (
+                not self.traits.input_contains(self._lines(), marker)
+                or self.shows_dialog()
+                or self.user_typing()  # the input box may now hold the user's text too
+            ):
+                break
+            self.write("\r")
         return True
 
     def request_exit(self) -> None:

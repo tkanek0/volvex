@@ -1,4 +1,4 @@
-"""LoopIn's MCP server: the agent's way to read the meeting and speak in it.
+"""Volvex's MCP server: the agent's way to read the meeting and speak in it.
 
 Every meeting gets its own URL ``/mcp/?token=<secret>``; the secret identifies the
 calling meeting and keeps other local processes out.
@@ -12,8 +12,8 @@ from urllib.parse import parse_qs
 from mcp.server.mcpserver import Context, MCPServer
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from loopin.meeting import Meeting, MeetingManager
-from loopin.session.agents import MCP_SERVER_NAME
+from volvex.meeting import Meeting, MeetingManager
+from volvex.session.agents import MCP_SERVER_NAME
 
 
 def _caller(ctx: Context[Any, Any], meetings: MeetingManager) -> Meeting:
@@ -21,7 +21,7 @@ def _caller(ctx: Context[Any, Any], meetings: MeetingManager) -> Meeting:
     token = request.query_params.get("token", "") if request is not None else ""
     meeting = meetings.by_token(token)
     if meeting is None:
-        raise ValueError("unknown LoopIn meeting")
+        raise ValueError("unknown Volvex meeting")
     return meeting
 
 

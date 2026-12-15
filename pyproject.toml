@@ -1,5 +1,5 @@
 [project]
-name = "loopin"
+name = "volvex"
 version = "0.1.0"
 description = "Let an AI agent listen to and speak in any meeting through OS audio I/O"
 readme = "README.md"
@@ -28,7 +28,7 @@ dependencies = [
 ]
 
 [project.scripts]
-li = "loopin.cli:main"
+volvex = "volvex.cli:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -38,7 +38,12 @@ build-backend = "hatchling.build"
 allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/loopin"]
+packages = ["src/volvex"]
 
 [tool.ruff]
 line-length = 100
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

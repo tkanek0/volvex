@@ -248,3 +248,14 @@ button.wide { width: 100%; }
 .modal h2 .saved { color: var(--muted); font-size: 12px; font-weight: normal; margin-left: 8px; }
 .pane-header { display: flex; align-items: center; justify-content: space-between; padding-right: 12px; }
 .toggle.small { padding: 1px 8px; font-size: 12px; }
+
+.segmented { display: inline-flex; align-items: center; }
+.segmented-label { color: var(--muted); margin-right: 6px; }
+.segmented button { border-radius: 0; margin: 0; }
+.segmented button + button { border-left: none; }
+.segmented button:nth-child(2) { border-radius: 6px 0 0 6px; }
+.segmented button:last-child { border-radius: 0 6px 6px 0; }
+.segmented button.on { background: var(--accent); border-color: var(--accent); color: #1b1c1f; font-weight: 600; }
+.mode-badge { color: var(--muted); font-size: 12px; min-width: 52px; }
+.mode-badge.talk { color: var(--ai); font-weight: 600; }
+.key-capture { min-width: 120px; text-align: left; font-family: inherit; }
