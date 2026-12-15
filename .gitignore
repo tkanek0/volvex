@@ -1,0 +1,13 @@
+# Python / uv
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+
+# Recorded audio and transcripts may contain confidential meeting content
+data/
+logs/
+*.wav
+*.jsonl

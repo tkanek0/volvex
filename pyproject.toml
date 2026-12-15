@@ -1,0 +1,44 @@
+[project]
+name = "loopin"
+version = "0.1.0"
+description = "Let an AI agent listen to and speak in any meeting through OS audio I/O"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "soundcard>=0.4.3",
+    "silero-vad>=5.1",
+    "torch>=2.4",
+    # Cohere Transcribe 2 support is only on transformers main for now; pin a commit
+    # so that upstream changes cannot break us. Switch to a release once available.
+    "transformers[torch] @ git+https://github.com/huggingface/transformers@4d70fa3c77a95414f62995c0a463c9da6444b54a",
+    "onnxruntime>=1.20",
+    "pywinpty>=2.0 ; sys_platform == 'win32'",
+    "ptyprocess>=0.7 ; sys_platform != 'win32'",
+    "mcp>=1.20",
+    "tomlkit>=0.13",
+    "pyte>=0.8",
+    "pywebview>=5.0",
+    "uvicorn>=0.30",
+    "starlette>=0.40",
+    "websockets>=14",
+    # VOICEVOX CORE is published as wheels on GitHub releases only.
+    "voicevox_core @ https://github.com/VOICEVOX/voicevox_core/releases/download/0.17.1/voicevox_core-0.17.1-cp310-abi3-win_amd64.whl ; sys_platform == 'win32' and platform_machine == 'AMD64'",
+    "voicevox_core @ https://github.com/VOICEVOX/voicevox_core/releases/download/0.17.1/voicevox_core-0.17.1-cp310-abi3-macosx_11_0_arm64.whl ; sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
+
+[project.scripts]
+li = "loopin.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/loopin"]
+
+[tool.ruff]
+line-length = 100

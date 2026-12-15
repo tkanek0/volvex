@@ -1,0 +1,187 @@
+"""Local HTTP server: UI files, the UI WebSocket, and the MCP endpoint.
+
+Binds to 127.0.0.1 only. The WebSocket can type into agent terminals, so it also
+requires a per-run secret; MCP calls require a per-session secret.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import os
+import secrets
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import HTMLResponse, Response
+from starlette.routing import Mount, Route, WebSocketRoute
+from starlette.staticfiles import StaticFiles
+from starlette.websockets import WebSocket, WebSocketDisconnect
+
+from loopin.config import Config
+from loopin.core import LoopIn
+from loopin.mcp_bridge import TokenGate, build_mcp
+from loopin.meeting import Event
+
+UI_DIR = Path(os.environ.get("LOOPIN_UI_DIR", Path(__file__).resolve().parents[2] / "ui" / "dist"))
+
+
+class Hub:
+    """Fans events out from background threads to connected WebSocket clients."""
+
+    def __init__(self) -> None:
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._clients: set[asyncio.Queue[Event]] = set()
+
+    def bind(self, loop: asyncio.AbstractEventLoop) -> None:
+        """Attach to the server's event loop."""
+        self._loop = loop
+
+    def emit(self, event: Event) -> None:
+        """Thread-safe: queue ``event`` for every client."""
+        if self._loop is None:
+            return
+        self._loop.call_soon_threadsafe(self._broadcast, event)
+
+    def _broadcast(self, event: Event) -> None:
+        for queue in self._clients:
+            queue.put_nowait(event)
+
+    def add(self) -> asyncio.Queue[Event]:
+        """Register a client and return its queue."""
+        queue: asyncio.Queue[Event] = asyncio.Queue()
+        self._clients.add(queue)
+        return queue
+
+    def remove(self, queue: asyncio.Queue[Event]) -> None:
+        """Unregister a client."""
+        self._clients.discard(queue)
+
+
+def create_app(config: Config) -> tuple[Starlette, LoopIn, str]:
+    """Build the server application.
+
+    Args:
+        config: Loaded settings.
+
+    Returns:
+        The ASGI app, the core, and the UI secret (pass as ``?t=`` in the page URL).
+    """
+    hub = Hub()
+    core = LoopIn(config, hub.emit)
+    ui_token = secrets.token_urlsafe(24)
+    mcp = build_mcp(core.meetings)
+    mcp_app = TokenGate(mcp.streamable_http_app(streamable_http_path="/"), core.meetings)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_: Starlette) -> AsyncIterator[None]:
+        hub.bind(asyncio.get_running_loop())
+        async with mcp.session_manager.run():
+            yield
+
+    async def websocket(ws: WebSocket) -> None:
+        if not secrets.compare_digest(ws.query_params.get("t", ""), ui_token):
+            await ws.close(code=4401)
+            return
+        await ws.accept()
+        queue = hub.add()
+        try:
+            await ws.send_json(core.snapshot())
+            for meeting in core.meetings.meetings():
+                if meeting.agent is not None:
+                    replay = {
+                        "type": "term_replay",
+                        "id": meeting.id,
+                        "data": meeting.agent.replay(),
+                    }
+                    await ws.send_json(replay)
+            sender = asyncio.create_task(_pump(ws, queue))
+            try:
+                while True:
+                    message = json.loads(await ws.receive_text())
+                    await _handle(core, ws, message)
+            finally:
+                sender.cancel()
+        except WebSocketDisconnect:
+            pass
+        finally:
+            hub.remove(queue)
+
+    async def index(_: Request) -> Response:
+        page = UI_DIR / "index.html"
+        if not page.exists():
+            return HTMLResponse(
+                f"<h1>LoopIn UI is not built</h1><p>Run <code>npm install && npm run build</code> "
+                f"in <code>ui/</code> (expected {page}).</p>",
+                status_code=503,
+            )
+        return HTMLResponse(page.read_text(encoding="utf-8"))
+
+    routes: list[Any] = [
+        Route("/", index),
+        WebSocketRoute("/ws", websocket),
+        Mount("/mcp", app=mcp_app),
+    ]
+    if (UI_DIR / "assets").is_dir():
+        routes.append(Mount("/assets", app=StaticFiles(directory=UI_DIR / "assets")))
+    app = Starlette(routes=routes, lifespan=lifespan)
+    return app, core, ui_token
+
+
+async def _pump(ws: WebSocket, queue: asyncio.Queue[Event]) -> None:
+    while True:
+        await ws.send_json(await queue.get())
+
+
+async def _handle(core: LoopIn, ws: WebSocket, message: dict[str, Any]) -> None:
+    """Dispatch one client request. Blocking work goes to a thread."""
+    kind = message.get("type")
+    meetings = core.meetings
+    if kind in ("term_input", "term_resize"):
+        meeting = meetings.get(str(message.get("id")))
+        agent = meeting.agent if meeting is not None else None
+        if agent is None:
+            return
+        if kind == "term_input":
+            agent.user_input(str(message.get("data", "")))
+        else:
+            agent.resize(int(message["cols"]), int(message["rows"]))
+    elif kind == "start_meeting":
+        await asyncio.to_thread(
+            core.start_meeting,
+            str(message.get("title", "")),
+            str(message.get("root", "")),
+            str(message.get("agent", "")),
+            bool(message.get("speak", False)),
+            int(message.get("cols", 120)),
+            int(message.get("rows", 40)),
+        )
+    elif kind == "end_meeting":
+        core.end_meeting(bool(message.get("minutes", True)))
+    elif kind == "finish_now":
+        await asyncio.to_thread(meetings.finish_now, str(message.get("id")))
+    elif kind == "remove_meeting":
+        meetings.remove(str(message.get("id")))
+    elif kind == "set_speak":
+        meetings.set_speak(bool(message.get("on")))
+    elif kind == "ask":
+        status = meetings.ask()
+        await ws.send_json({"type": "notice", "level": "info", "text": status})
+    elif kind == "listen":
+        core.set_listening(bool(message.get("on")))
+    elif kind == "set_audio":
+        await asyncio.to_thread(core.set_audio, dict(message.get("audio", {})))
+    elif kind == "stop_speech":
+        core.voice.stop()
+    elif kind == "set_voice":
+        await asyncio.to_thread(core.voice.update, dict(message.get("voice", {})))
+    elif kind == "test_voice":
+        problem = core.voice.test()
+        if problem:
+            await ws.send_json({"type": "notice", "level": "error", "text": f"Voice: {problem}"})
+    elif kind == "get_devices":
+        await ws.send_json(await asyncio.to_thread(core.devices))

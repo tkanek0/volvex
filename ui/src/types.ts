@@ -1,0 +1,123 @@
+/** Who said something: the user, other participants, or the agent. */
+export type Speaker = "me" | "others" | "ai";
+
+export type Utterance = {
+  seq: number;
+  speaker: Speaker;
+  text: string;
+  started_at: number;
+  ended_at: number;
+  transcribed_at: number;
+  asr_seconds: number;
+};
+
+export type AgentKind = "claude" | "codex";
+
+export type AgentPreset = {
+  name: string;
+  kind: AgentKind;
+  command: string[];
+  aliases: string[];
+};
+
+export type MeetingState = "live" | "ending" | "ended";
+export type MinutesState = "none" | "writing" | "done" | "skipped" | "failed";
+export type RequestKind = "addressed" | "ask" | "minutes";
+
+export type MeetingInfo = {
+  id: string;
+  title: string;
+  dir: string;
+  agent: string;
+  kind: AgentKind;
+  command: string[];
+  state: MeetingState;
+  agentState: "running" | "exited";
+  speak: boolean;
+  pending: RequestKind[];
+  minutes: MinutesState;
+  startedAt: number;
+  endedAt: number | null;
+};
+
+export type Recording = { defaultRoot: string; recent: string[] };
+
+export type AudioConfig = {
+  speaker: string;
+  mic: string;
+  language: string;
+  mode: "clean" | "verbatim";
+  min_silence: number;
+};
+
+export type VoiceSettings = {
+  style_id: number;
+  speed: number;
+  output: string;
+  monitor: boolean;
+  monitor_device: string;
+};
+
+export type VoiceState = {
+  status: "missing" | "loading" | "ready" | "error";
+  error: string;
+  speaking: boolean;
+  queued: number;
+  styles: { id: number; label: string }[];
+  config: VoiceSettings;
+  credit: string;
+  home: string;
+};
+
+export type ListenStatus = "off" | "loading" | "on" | "stopping";
+
+export type Devices = { speakers: string[]; microphones: string[] };
+
+export type NoticeLevel = "info" | "error";
+
+/** Messages pushed by the Python server. */
+export type ServerEvent =
+  | {
+      type: "snapshot";
+      audio: AudioConfig;
+      agents: AgentPreset[];
+      recording: Recording;
+      configPath: string;
+      meetings: MeetingInfo[];
+      currentId: string | null;
+      listen: ListenStatus;
+      voice: VoiceState;
+      transcripts: Record<string, Utterance[]>;
+    }
+  | { type: "utterance"; id: string; utterance: Utterance }
+  | { type: "meeting"; meeting: MeetingInfo }
+  | { type: "meeting_removed"; id: string }
+  | { type: "current"; id: string | null }
+  | { type: "recording"; recording: Recording }
+  | { type: "listen"; status: ListenStatus }
+  | { type: "audio"; audio: AudioConfig }
+  | ({ type: "voice" } & VoiceState)
+  | { type: "voice_activity"; speaking: boolean; queued: number }
+  | ({ type: "devices" } & Devices)
+  | { type: "term"; id: string; data: string }
+  | { type: "term_replay"; id: string; data: string }
+  | { type: "notice"; level: NoticeLevel; text: string };
+
+export type NewMeeting = { title: string; root: string; agent: string; speak: boolean };
+
+/** Requests sent to the Python server. */
+export type ClientRequest =
+  | ({ type: "start_meeting"; cols: number; rows: number } & NewMeeting)
+  | { type: "end_meeting"; minutes: boolean }
+  | { type: "finish_now"; id: string }
+  | { type: "remove_meeting"; id: string }
+  | { type: "set_speak"; on: boolean }
+  | { type: "ask" }
+  | { type: "term_input"; id: string; data: string }
+  | { type: "term_resize"; id: string; cols: number; rows: number }
+  | { type: "listen"; on: boolean }
+  | { type: "set_audio"; audio: Partial<AudioConfig> }
+  | { type: "get_devices" }
+  | { type: "set_voice"; voice: Partial<VoiceSettings> }
+  | { type: "test_voice" }
+  | { type: "stop_speech" };
