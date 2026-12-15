@@ -101,6 +101,17 @@ export const SettingsDialog = ({
       <Field label="Microphone" hint="Your microphone, transcribed as “me”.">
         <DeviceSelect value={draft.mic} options={devices?.microphones ?? []} onChange={(v) => set("mic", v)} />
       </Field>
+      {voiceDraft !== null && (
+        <Check
+          label="Send to meeting"
+          hint="Mix your microphone into the virtual microphone that the meeting app uses. Off mutes you in the meeting; transcription goes on."
+          checked={voiceDraft.mic_to_meeting}
+          onChange={(on) => setVoice("mic_to_meeting", on)}
+        />
+      )}
+      {voice !== null && !voice.route.open && (
+        <p className="warning">{voice.route.error || "The audio route is not open."}</p>
+      )}
       <div className="row">
         <Field label="Language" hint="Language of the meeting, or auto-detect per utterance.">
           <select value={draft.language} onChange={(e) => set("language", e.target.value)}>

@@ -39,7 +39,7 @@ uv run volvex app --dev        # UI をソースから配信し，保存する�
 
 | 大項目 | 項目 |
 |---|---|
-| Audio | Meeting audio（ループバックで取り込むスピーカー），Microphone，Language（`ja` / `en` / `auto`），Transcript（`clean` / `verbatim`），Utterance gap（発話を区切る無音，秒），Refresh devices |
+| Audio | Meeting audio（ループバックで取り込むスピーカー），Microphone，Send to meeting（マイクを仮想マイクに流すか．OFF で会議ではミュート），仮想マイクが開けないときの警告，Language（`ja` / `en` / `auto`），Transcript（`clean` / `verbatim`），Utterance gap（発話を区切る無音，秒），Refresh devices |
 | Trigger | Keyword（ON/OFF とキーワードの一覧．1 行に 1 語，× で削除，下の欄で追加），Periodic（ON/OFF と間隔，秒），Wait for pause（送る前に待つ発話の途切れ，秒） |
 | Talk | Mode（Off / Auto / Always），Back to Listen after（Auto で Talk に入るか AI が最後に話してから Listen に戻るまで，秒），Voice，Speed，Virtual mic，Monitor（ON/OFF とデバイス），Test voice（自分のスピーカーだけで鳴る） |
 | Shortcuts | 1 行に 1 つ：Send now，Stop speaking（欄を押してからキーを押す．Esc で取り消し） |
@@ -81,7 +81,8 @@ uv run volvex voice-test "こんにちは"        # 設定した声で話す
 | `[recording] root` | 記録の既定 root（`""` = `~/.volvex/sessions`） |
 | `[recording] recent` | 最近使った root（Volvex が管理） |
 | `[voice] style_id` / `speed` | VOICEVOX の声と速度 |
-| `[voice] output` | 仮想マイク（`""` = `CABLE Input` / `BlackHole` を自動検出） |
+| `[voice] output` | 仮想マイク（`""` = `CABLE Input` / `BlackHole` を自動検出）．Volvex の起動中はマイクと AI の声をここに流し続ける |
+| `[voice] mic_to_meeting` | マイクを仮想マイクに流すか（`false` = 会議ではミュート） |
 | `[voice] monitor` / `monitor_device` | ヘッドホンでも鳴らすか，そのデバイス |
 | `[voice] dir` | VOICEVOX の置き場所（`""` = `~/.volvex/voicevox`） |
 | `[voice.readings]` | 読み上げ前の置換（例：`Claude = "クロード"`） |

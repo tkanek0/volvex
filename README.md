@@ -54,22 +54,24 @@ Hugging Face.
 
 ### Agent voice (one-time)
 
-The meeting app can use only one microphone, so it uses a virtual one that carries both your
-voice and the agent's:
+The meeting app can use only one microphone, so it uses a virtual one. While Volvex runs, it
+mixes your microphone and the agent's voice into it:
 
 ```mermaid
 flowchart LR
-  M[Your microphone] -- "Windows: Listen to this device" --> C["CABLE Input"]
-  L[Volvex voice] --> C
-  L -. monitor .-> H[Your headphones]
+  M[Your microphone] --> V[Volvex]
+  V --> C["CABLE Input"]
+  V -. agent's voice .-> H[Your headphones]
   C --> T["Meeting app microphone = CABLE Output"]
 ```
 
 1. Install VB-CABLE. Keep your headphones as the default output and your real microphone as the
    default input.
-2. Sound control panel (`mmsys.cpl`) → Recording → your microphone → Properties → Listen →
-   check "Listen to this device", playback through **CABLE Input**.
-3. In the meeting app, select **CABLE Output** as the microphone.
+2. If you used Windows "Listen to this device" for this before, turn it off (Sound control panel
+   `mmsys.cpl` → Recording → your microphone → Properties → Listen); otherwise the meeting hears
+   you twice.
+3. In the meeting app, select **CABLE Output** as the microphone. It is silent while Volvex is
+   not running.
 4. `uv run volvex voice-setup` downloads VOICEVOX (~1.8 GB) after you accept its terms;
    `uv run volvex voice-test` checks it. Pick the voice in **Settings**.
 

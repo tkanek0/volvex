@@ -50,7 +50,7 @@ class AudioSource(Protocol):
         ...
 
 
-def _init_com_for_thread() -> None:
+def init_thread_audio() -> None:
     """Initialize COM on the calling thread (needed by WASAPI outside the main thread)."""
     if sys.platform == "win32":
         import ctypes
@@ -86,7 +86,7 @@ class SoundcardSource:
         Yields:
             Captured audio blocks.
         """
-        _init_com_for_thread()
+        init_thread_audio()
         channels = max(1, int(self._device.channels))
         with self._device.recorder(
             samplerate=SAMPLE_RATE, channels=channels, blocksize=BLOCK_SIZE

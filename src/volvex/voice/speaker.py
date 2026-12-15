@@ -1,5 +1,5 @@
-"""Speech output: a queue of texts, synthesized sentence by sentence and played on
-the virtual microphone (heard by the meeting) and optionally on the user's speaker.
+"""Speech output: a queue of texts, synthesized sentence by sentence and handed to the
+audio route (the virtual microphone heard by the meeting, and the monitor).
 
 The next sentence is synthesized while the current one plays, so speech starts after
 the first sentence is ready rather than after the whole text.
@@ -13,11 +13,11 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Protocol
 
 import numpy as np
 
-_CHUNK_SECONDS = 0.05
-"""Playback is written in chunks this long so that stop() takes effect quickly."""
+_POLL_SECONDS = 0.02
 
 _TAIL_SECONDS = 0.3
 """Speech is reported as still playing this long after the last chunk (device latency)."""
@@ -27,8 +27,22 @@ _URL = re.compile(r"https?://\S+")
 _MARKUP = re.compile(r"[*_`#>|~\[\]]")
 
 Synthesize = Callable[[str], tuple[np.ndarray, int]]
-Output = Callable[[], list[object]]
-"""Returns the soundcard speakers to play on (resolved at play time)."""
+
+
+class Sink(Protocol):
+    """Where speech is played (``volvex.audio.router.AudioRouter``)."""
+
+    def play(self, samples: np.ndarray, rate: int) -> None:
+        """Queue samples after those already queued."""
+        ...
+
+    def pending(self) -> bool:
+        """Whether queued samples are still to be played."""
+        ...
+
+    def clear(self) -> None:
+        """Drop the queued samples."""
+        ...
 
 
 def split_sentences(text: str, readings: dict[str, str]) -> list[str]:
@@ -58,7 +72,7 @@ class Speaker:
 
     Args:
         synthesize: Renders one sentence to mono float32 samples and a sample rate.
-        outputs: Returns the devices to play on; called for every text.
+        sink: Plays the samples.
         readings: Word replacements applied before synthesis.
         on_state: Called with (speaking, queued texts) whenever that changes.
         on_error: Called with a message when synthesis or playback fails.
@@ -67,13 +81,13 @@ class Speaker:
     def __init__(
         self,
         synthesize: Synthesize,
-        outputs: Output,
+        sink: Sink,
         readings: dict[str, str],
         on_state: Callable[[bool, int], None],
         on_error: Callable[[str], None],
     ) -> None:
         self._synthesize = synthesize
-        self._outputs = outputs
+        self._sink = sink
         self.readings = readings
         self._on_state = on_state
         self._on_error = on_error
@@ -96,8 +110,9 @@ class Speaker:
             self._generation += 1
             while not self._jobs.empty():
                 self._jobs.get_nowait()
+            self._sink.clear()
             if self._speaking:
-                # Playback stops within one chunk; do not wait for the renderer to drain.
+                # Playback stops within one step; do not wait for the renderer to drain.
                 self._speaking = False
                 self._busy_until = time.time() + _TAIL_SECONDS
         self._report()
@@ -137,9 +152,6 @@ class Speaker:
         sentences = split_sentences(job.text, self.readings)
         if not sentences:
             return
-        devices = self._outputs()
-        if not devices:
-            raise RuntimeError("no output device for speech")
         rendered: queue.Queue[tuple[np.ndarray, int] | None] = queue.Queue(maxsize=2)
 
         def render() -> None:
@@ -158,34 +170,12 @@ class Speaker:
             if not self._current(job):
                 continue  # drain the renderer
             samples, rate = item
-            with self._lock:
+            with self._lock:  # so that stop() cannot clear the sink before this lands
                 if not self._current(job):
                     continue
                 self._speaking = True
+                self._sink.play(samples, rate)
             self._report()
-            self._play(job, samples, rate, devices)
-
-    def _play(self, job: _Job, samples: np.ndarray, rate: int, devices: list[object]) -> None:
-        chunk = max(1, int(rate * _CHUNK_SECONDS))
-        data = samples.reshape(-1, 1)
-        errors: list[str] = []
-
-        def play_on(device: object) -> None:
-            try:
-                # Open the device with all its channels: soundcard copies mono data to each of
-                # them, whereas a 1-channel stream ends up on one side only.
-                with device.player(samplerate=rate) as player:  # type: ignore[attr-defined]
-                    for start in range(0, len(data), chunk):
-                        if not self._current(job):
-                            break
-                        player.play(data[start : start + chunk])
-            except Exception as exc:  # noqa: BLE001 - one bad device must not stop the other
-                errors.append(f"{getattr(device, 'name', device)}: {exc}")
-
-        threads = [threading.Thread(target=play_on, args=(d,), daemon=True) for d in devices]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join()
-        if errors:
-            self._on_error("Speech playback failed on " + "; ".join(errors))
+        # Sentences are queued back to back; speaking lasts until the sink has played them.
+        while self._current(job) and self._sink.pending():
+            time.sleep(_POLL_SECONDS)

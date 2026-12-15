@@ -231,6 +231,10 @@ class Volvex:
         changed = {k for k in current if current[k] != before[k]}
         if changed & {"language", "mode"}:
             self._apply_transcript_options()
+        if "mic" in changed:
+            threading.Thread(
+                target=self.voice.restart_route, name="restart-route", daemon=True
+            ).start()
         if changed & {"speaker", "mic", "min_silence"}:
             threading.Thread(
                 target=self._restart_capture, name="restart-capture", daemon=True
@@ -265,6 +269,7 @@ class Volvex:
         if self._listener is not None:
             self._listener.stop(drain=False)
         self.meetings.shutdown()
+        self.voice.close()
 
     # ---- helpers -----------------------------------------------------------------------
 

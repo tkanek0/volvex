@@ -51,6 +51,7 @@ h2 {
 
 .spacer { flex: 1; }
 .hint { color: var(--muted); font-size: 12px; margin: 4px 12px; word-break: break-all; }
+.warning { color: var(--danger); font-size: 12px; margin: 4px 12px; white-space: pre-wrap; }
 .empty, .placeholder { color: var(--muted); padding: 8px 12px; }
 .placeholder { margin: auto; max-width: 420px; text-align: center; }
 

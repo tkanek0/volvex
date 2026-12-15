@@ -72,6 +72,7 @@ export type VoiceSettings = {
   output: string;
   monitor: boolean;
   monitor_device: string;
+  mic_to_meeting: boolean;
 };
 
 export type VoiceState = {
@@ -83,6 +84,8 @@ export type VoiceState = {
   config: VoiceSettings;
   credit: string;
   home: string;
+  /** The audio route to the virtual microphone. */
+  route: { open: boolean; error: string };
 };
 
 export type ListenStatus = "off" | "loading" | "on" | "stopping";
