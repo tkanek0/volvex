@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field, fields
 from pathlib import Path
-from typing import Any, Literal, TypeVar, cast
+from typing import Any, Literal, cast
 
 import tomlkit
 from tomlkit.items import Table
@@ -347,10 +347,7 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
     )
 
 
-_D = TypeVar("_D")
-
-
-def _load_dataclass(cls: type[_D], raw: dict[str, Any]) -> _D:
+def _load_dataclass[D](cls: type[D], raw: dict[str, Any]) -> D:
     """Build a flat settings dataclass from a TOML table, converting to the defaults' types."""
     defaults = cls()
     values = {
