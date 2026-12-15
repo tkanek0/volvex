@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import threading
@@ -26,10 +27,28 @@ def _free_port() -> int:
         return int(probe.getsockname()[1])
 
 
+def _stop_tree(process: subprocess.Popen[bytes]) -> None:
+    """Stop a process with its children.
+
+    ``node`` may be a shim (e.g. Volta's) that starts the real node as a child, so stopping
+    only the PID we started would leave Vite running.
+    """
+    if process.poll() is not None:
+        return
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/PID", str(process.pid), "/T", "/F"], check=False, capture_output=True
+        )
+    else:
+        os.killpg(process.pid, signal.SIGTERM)  # its own session: start_new_session above
+    process.wait(timeout=5)
+
+
 def _start_dev_ui(backend: str) -> tuple[subprocess.Popen[bytes], str]:
     """Start the Vite dev server (hot reload) that forwards the UI's WebSocket to ``backend``.
 
-    Node runs Vite directly, not through npm, so that its PID is the server's own.
+    Vite gets no stdin: with a terminal there, it would switch it to raw mode for its key
+    shortcuts, and being terminated it could not switch it back (the terminal stops echoing).
     """
     node = shutil.which("node")
     vite = UI_ROOT / "node_modules" / "vite" / "bin" / "vite.js"
@@ -37,8 +56,11 @@ def _start_dev_ui(backend: str) -> tuple[subprocess.Popen[bytes], str]:
         raise RuntimeError("--dev needs Node.js and `npm install` in ui/")
     port = _free_port()
     process = subprocess.Popen(
-        [node, str(vite), "--host", "127.0.0.1", "--port", str(port), "--strictPort"],
+        [node, str(vite), "--host", "127.0.0.1", "--port", str(port), "--strictPort"]
+        + ["--clearScreen", "false"],
         cwd=UI_ROOT,
+        stdin=subprocess.DEVNULL,
+        start_new_session=os.name != "nt",
         env={**os.environ, "VOLVEX_BACKEND": backend},
     )
     deadline = time.time() + _DEV_START_TIMEOUT
@@ -48,7 +70,7 @@ def _start_dev_ui(backend: str) -> tuple[subprocess.Popen[bytes], str]:
             return process, f"http://127.0.0.1:{port}"
         except OSError:
             time.sleep(0.2)
-    process.terminate()
+    _stop_tree(process)
     raise RuntimeError("the Vite dev server did not start")
 
 
@@ -105,7 +127,7 @@ def run_app(port: int = 0, mode: str = "window", dev: bool = False) -> int:
         return 1
     finally:
         if dev_ui is not None:
-            dev_ui.terminate()
+            _stop_tree(dev_ui)
         core.shutdown()
         server.should_exit = True
         thread.join(timeout=5)
