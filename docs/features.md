@@ -39,7 +39,7 @@ uv run volvex app --dev        # UI をソースから配信し，保存する�
 
 | 大項目 | 項目 |
 |---|---|
-| Audio | 音声の経路図（下図）．左が Volvex に入ってくる音（IN），右が Volvex が流す音（OUT），中央が Volvex の中．ノードでデバイスを選ぶ：Others' voice（会議が鳴るスピーカー．ループバックで取り込む），Your voice（マイク），To others（仮想マイク．Your voice と同じ高さに置き，間の線はまっすぐ．選べるのは仮想ケーブルの入口だけ．`""` = 自動検出．会議アプリで選ぶマイク（もう一端，例：CABLE Input → CABLE Output）は To others の名前にマウスを乗せると出る）．Agent voice から To you への線上のナイフスイッチ（AI の声を自分にも流すか．ON でレバーが線につながり，OFF で上がる．流す先は Others' voice のスピーカー）．デバイスの選択欄の既定値には実際のデバイス名が出る．各ノードは名前，レベルメーター（開いている間 0.1 秒ごと．Others' voice は聞き取り中だけ），デバイスの順に縦に並ぶ．図は欄の幅に合わせて縮む（横にスクロールしない）．線は流れているとき実線，止まっているとき灰色の点線，失敗しているとき赤の点線．下に警告と Refresh devices |
+| Audio | 音声の経路図（下図）．左が Volvex に入ってくる音（IN），右が Volvex が流す音（OUT），中央が Volvex の中．ノードでデバイスを選ぶ：Others' voice（会議が鳴るスピーカー．ループバックで取り込む．仮想ケーブルは選択肢に出ない），Your voice（マイク．仮想ケーブルは選択肢に出ない），To others（仮想マイク．Your voice と同じ高さに置き，間の線はまっすぐ．選べるのは仮想ケーブルの入口だけ．`""` = 自動検出．各ノードの名前にマウスを乗せると説明が出る（To others では，会議アプリのマイクに仮想ケーブルのもう一端を選ぶ案内．OS で名前が違うのでデバイス名は出さない））．Agent voice から To you への線上のナイフスイッチ（AI の声を自分にも流すか．ON でレバーが線につながり，OFF で上がる．流す先は Others' voice のスピーカー）．デバイスの選択欄の既定値には実際のデバイス名が出る．各ノードは名前，レベルメーター（開いている間 0.1 秒ごと．Others' voice は聞き取り中だけ），デバイスの順に縦に並ぶ．図は欄の幅に合わせて縮む（横にスクロールしない）．線は流れているとき実線，止まっているとき灰色の点線，失敗しているとき赤の点線．下に警告と Refresh devices |
 | Transcript | Language（`ja` / `en` / `auto`），Style（`clean` / `verbatim`），Utterance gap（発話を区切る無音，秒） |
 | Behavior | Sending trigger：Keyword（ON/OFF とキーワードの一覧．1 行に 1 語，× で削除，下の欄で追加），Periodic（ON/OFF と間隔，秒）．Timing：Wait for pause（送る前に待つ発話の途切れ，秒），Back to Listen after（Auto で Talk に入るか AI が最後に話してから Listen に戻るまで，秒） |
 | Talk | Voice，Speed，Test voice（自分のスピーカーだけで鳴る） |
@@ -66,7 +66,7 @@ flowchart LR
   AV -- To you --> YOU
 ```
 
-Audio の警告：仮想マイクが開けない，Windows の既定のスピーカーが仮想マイク（会議の音が会議に戻る），Others' voice が仮想マイク，Your voice が仮想マイクのもう一端（CABLE Output など），マイクの経路の途切れ（足りなくなった回数と捨てた回数）．Windows の「このデバイスを聴く」を OFF にする注意も常に出す．
+Audio の警告：仮想マイクが開けない，Others' voice または Your voice が仮想デバイス（「Default」が仮想ケーブルを指す場合．Windows の既定のスピーカー自体は問わない），マイクの経路の途切れ（足りなくなった回数と捨てた回数）．Windows の「このデバイスを聴く」を OFF にする注意も常に出す．
 | Shortcuts | 1 行に 1 つ：Send now，Stop speaking（欄を押してからキーを押す．Esc で取り消し） |
 
 ## エージェント用 MCP ツール

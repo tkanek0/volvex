@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { comboOf, display } from "./keys";
 
 const HINT_WIDTH = 280;
@@ -10,17 +11,20 @@ export const HintLabel = ({ text, hint }: { text: string; hint: string }) => {
   const show = (): void => {
     const rect = ref.current?.getBoundingClientRect();
     if (rect === undefined) return;
-    // Fixed position so the scrolling pane never clips it; kept inside the window.
+    // Fixed to the window and rendered in <body>, so no scrolling, clipping or scaled
+    // ancestor moves or hides it; kept inside the window.
     setAt({ left: Math.min(rect.left, window.innerWidth - HINT_WIDTH - 8), top: rect.bottom + 4 });
   };
   return (
     <span ref={ref} className="hint-label" onMouseEnter={show} onMouseLeave={() => setAt(null)}>
       {text}
-      {at !== null && (
-        <span className="hint-popup" style={{ ...at, maxWidth: HINT_WIDTH }}>
-          {hint}
-        </span>
-      )}
+      {at !== null &&
+        createPortal(
+          <span className="hint-popup" style={{ ...at, maxWidth: HINT_WIDTH }}>
+            {hint}
+          </span>,
+          document.body,
+        )}
     </span>
   );
 };

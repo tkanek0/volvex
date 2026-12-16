@@ -22,12 +22,6 @@ const NO_LEVELS: Levels = { mic: null, output: null, monitor: null, meeting: nul
 
 type Wire = "on" | "off" | "error";
 
-const OUTPUT: Record<string, string> = { INPUT: "OUTPUT", Input: "Output", input: "output" };
-
-/** The name of a virtual cable's other end (e.g. CABLE Input → CABLE Output), which the meeting app uses. */
-const otherEnd = (name?: string): string =>
-  name !== undefined && /input/i.test(name) ? name.replace(/input/i, (m) => OUTPUT[m] ?? "Output") : "its other end";
-
 /**
  * A knife switch drawn on a wire: closed (in line with the wire) when on, its lever raised when off.
  * The lever turns about its left contact.
@@ -218,7 +212,7 @@ export const AudioRoute = ({ audio, voice, voiceDraft, devices, listen, connecti
               x={420}
               y={130}
               title="To others"
-              hint={`The virtual microphone: Volvex plays your voice and the agent's voice here while it runs. Choose “${otherEnd(route.devices.output ?? (voiceDraft.output || undefined))}” as the meeting app's microphone.`}
+              hint="The virtual cable: Volvex plays your voice and the agent's voice into it while it runs. Choose its other end as the meeting app's microphone."
               level={levels.output}
             >
               <DeviceSelect

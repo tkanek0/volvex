@@ -262,11 +262,12 @@ class Volvex:
             kind: next((name[2:] for name in names if name.startswith("*")), "")
             for kind, names in found.items()
         }
+        names = {kind: [name[2:] for name in found[kind]] for kind in found}
         return {
             "type": "devices",
-            "speakers": [name[2:] for name in found["speakers"]],
-            "microphones": [name[2:] for name in found["microphones"]],
-            "virtual": [name[2:] for name in found["speakers"] if is_virtual(name[2:])],
+            "speakers": [name for name in names["speakers"] if not is_virtual(name)],
+            "microphones": [name for name in names["microphones"] if not is_virtual(name)],
+            "virtual": [name for name in names["speakers"] if is_virtual(name)],
             "defaults": defaults,
             "warnings": self._route_warnings(defaults["speakers"], defaults["microphones"]),
         }
@@ -284,24 +285,13 @@ class Volvex:
 
     def _route_warnings(self, default_speaker: str, default_mic: str) -> list[str]:
         audio = self.config.audio
-        meeting_audio = audio.speaker or default_speaker
+        speaker = audio.speaker or default_speaker
         mic = audio.mic or default_mic
         warnings = []
-        if is_virtual(default_speaker):
-            warnings.append(
-                f"The Windows default speaker is '{default_speaker}': meeting sound would go "
-                "back into the meeting. Make your headphones the default output."
-            )
-        if is_virtual(meeting_audio):
-            warnings.append(
-                f"Others' voice is taken from '{meeting_audio}': Volvex would hear you and the "
-                "agent instead of the meeting. Choose the speaker the meeting plays on."
-            )
+        if is_virtual(speaker):
+            warnings.append(f"Others' voice is a virtual device ({speaker}). Choose your speaker.")
         if is_virtual(mic):
-            warnings.append(
-                f"Your voice is taken from '{mic}', the other end of the virtual microphone. "
-                "Choose your real microphone."
-            )
+            warnings.append(f"Your voice is a virtual device ({mic}). Choose your microphone.")
         return warnings
 
     def shutdown(self) -> None:
