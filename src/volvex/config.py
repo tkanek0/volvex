@@ -58,15 +58,15 @@ min_silence = 0.5
 # seconds after it last spoke; when unsure it stays silent) or "always" (always Talk; it
 # answers every turn, and when unsure it speaks).
 talk = "auto"
-listen_after = 20
+listen_after = 10
 # Sending triggers. A triggered send waits until nobody has spoken for pause_seconds.
 # keyword: send when one of keywords is heard (English words match whole words only).
 keyword = true
 keywords = ["AI", "Claude", "クロード", "Codex", "コーデックス", "ChatGPT", "チャットGPT"]
 # periodic: also send undelivered utterances every periodic_seconds, for context.
 periodic = true
-periodic_seconds = 180
-pause_seconds = 1.5
+periodic_seconds = 60
+pause_seconds = 2.0
 
 [keys]
 # Shortcuts in the Volvex window. "Mod" is Ctrl on Windows / Linux and Cmd on macOS.
@@ -160,12 +160,12 @@ class BehaviorConfig:
     """
 
     talk: TalkMode = "auto"
-    listen_after: int = 20
+    listen_after: int = 10
     keyword: bool = True
     keywords: list[str] = field(default_factory=lambda: list(DEFAULT_KEYWORDS))
     periodic: bool = True
-    periodic_seconds: int = 180
-    pause_seconds: float = 1.5
+    periodic_seconds: int = 60
+    pause_seconds: float = 2.0
 
 
 @dataclass
