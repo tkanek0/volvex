@@ -19,7 +19,7 @@ Cell = tuple[str, bool, str]
 
 MCP_SERVER_NAME = "volvex"
 CHANNEL_SERVER_NAME = "volvex-channel"
-TOOL_NAMES = ("speak", "get_transcript")
+TOOL_NAMES = ("speak", "get_transcript", "finish_session")
 
 
 @dataclass(frozen=True)

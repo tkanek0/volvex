@@ -19,8 +19,9 @@ flowchart LR
 - Meeting audio (speaker loopback) and your microphone are captured separately ("others" /
   "me"), split into utterances with Silero VAD and transcribed with Cohere Transcribe 2 Nano
   on the CPU.
-- Each meeting gets a record folder with a live transcript and, at the end, minutes written by
-  the agent.
+- Works for meetings and for working alone with the agent. The agent runs in the working
+  directory you choose; at the end it proposes which records to keep (minutes, a work log, ...)
+  following that directory's rules, and writes them once you agree.
 - The agent receives the transcript when a keyword such as its name is heard, periodically
   for context, or when you press **Send now**; triggered sends wait for a pause in the
   speech. You can also type to it in its terminal. It speaks through
@@ -86,10 +87,11 @@ uv run volvex app --browser    # same UI in the default browser
 uv run volvex app --dev        # development: the UI reloads as you edit ui/src
 ```
 
-1. **New session**: title, record folder (root) and agent. Listening starts with the meeting
+1. **New session**: title, working directory and agent. There is no default folder: pick a
+   recent one, one trusted in Claude Code or Codex, or browse to another. Listening starts with the session
    and the agent starts in the center terminal. Answer the agent's own dialogs there (folder
    trust, updates, approvals, Claude's development channel prompt); Volvex never answers them.
-2. During the meeting:
+2. During the session:
    - Say a keyword (e.g. "Claude" / "クロード" / "AI"; editable in Settings) to hand it
      everything said since its last update, once the speech pauses.
    - **Talk mode** (top bar) sets when it may talk: **Off** (it only listens and replies in its terminal),
@@ -99,11 +101,14 @@ uv run volvex app --dev        # development: the UI reloads as you edit ui/src
    - **Send now** (below the transcript, Ctrl+Enter / ⌘+Enter) sends the latest utterances now;
      **Ctrl+.** stops its voice.
    - Type instructions straight into its terminal ("research prior cases on this"). It reads
-     the latest transcript first and saves what it produces in the record folder.
-3. **End session → End & write minutes**: the last utterances are transcribed, the agent
-   writes `minutes.md` and exits.
+     the latest transcript first and saves what it produces where the folder's rules say.
+3. **End session → End & wrap up**: the last utterances are transcribed and the agent proposes
+   in its terminal which records to keep, where and under which names (following CLAUDE.md,
+   AGENTS.md and existing record folders). Once you agree it writes them and calls
+   `finish_session`, and Volvex closes the session. **End without wrap-up** keeps only the
+   transcript.
 
-Records go to `<root>/<YYYY-MM-DD-HHMM>-<title>/`. Settings are in **Settings** and in
+Volvex keeps the transcript in `~/.volvex/sessions/<YYYY-MM-DD-HHMM>-<title>/`. Settings are in **Settings** and in
 `~/.volvex/config.toml`, which explains its keys; agents (launch command and names) are defined
 there. A wrapper command that passes its arguments through to the agent works too.
 

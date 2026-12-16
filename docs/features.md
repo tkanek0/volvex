@@ -16,13 +16,13 @@ uv run volvex app --dev        # UI をソースから配信し，保存する�
 |---|---|
 | 上部バー | Talk mode（Off / Auto / Always），Settings．サーバーとの接続が切れると下に赤い帯（Disconnected from Volvex — reconnecting…）が出て，つながるまで操作できない |
 | 左 | Sessions（会議の一覧）と New session |
-| 中央 | 上に表示中の会議の状態（会議名，エージェント，届け方 `channel` / `terminal`，● Listen / ● Talk，送信待ち，記録フォルダ），■ Speaking – stop，End session．その下にエージェント端末（そのまま入力できる） |
+| 中央 | 上に表示中の会議の状態（会議名，エージェント，届け方 `channel` / `terminal`，● Listen / ● Talk，送信待ち，作業ディレクトリ．マウスを乗せると文字起こしの場所と締めで保存したファイルも出る．締めの間は「Wrapping up」），■ Speaking – stop，End session（締めの間は Finish now）．その下にエージェント端末（そのまま入力できる） |
 | 右 | トランスクリプト．上に聞き取りの一時停止／再開，下に Follow latest（最新に追従．上にスクロールすると OFF，ON にすると最下部へ）と **Send now** |
 | 下部 | Others' voice と Your voice のデバイス，言語 |
 
 ### 会議の流れ
 
-1. **New session**：タイトル，記録の root，エージェントを選ぶ．開始と同時に聞き取りが始まり，エージェントが中央の端末で起動する．エージェント自身のダイアログ（フォルダの信頼，更新，承認，Claude の開発用チャネルの確認）にはユーザーが答える．
+1. **New session**：タイトル，作業ディレクトリ，エージェントを選ぶ．作業ディレクトリに既定値はなく，選ぶまで開始できない．候補は最近使ったフォルダと，Claude Code / Codex で信頼済みのフォルダ（隠しフォルダと AppData の下を除く）．ほかは「Choose another folder…」でホームとドライブからたどる．エージェントはここで動く．開始と同時に聞き取りが始まり，エージェントが中央の端末で起動する．エージェント自身のダイアログ（フォルダの信頼，更新，承認，Claude の開発用チャネルの確認）にはユーザーが答える．
 2. 会議中：
    - キーワード（既定：AI，Claude / クロード，Codex / コーデックス，ChatGPT / チャットGPT）が聞こえると，未送信の発話をまとめて送る．英語のキーワードは単語として一致したときだけ（`AI` は `said` に反応しない）．
    - 定期送信が ON なら，未送信の発話を一定間隔で送る（把握用．エージェントは話さない）．
@@ -30,8 +30,11 @@ uv run volvex app --dev        # UI をソースから配信し，保存する�
    - **Talk mode**（上部バー）：AI は Listen（話さない）か Talk（話せる）のどちらか．`Off` は常に Listen で，話さずテキストで返す．`Auto` はキーワードが聞こえるか Send now で Talk に入り，一定時間やり取りがなければ Listen に戻る．Talk では迷ったら黙る．`Always` は常に Talk で，毎ターン答える（迷ったら話す）．Talk 中はキーワードが無くても発話が届く．
    - **Send now**（トランスクリプト下部のボタン．既定 Ctrl+Enter / ⌘+Enter）：Talk に入り，未送信の発話を待たずにすぐ送る．答えるかはエージェントが判断する．必ず答えさせたいときは端末に打つ．**Stop speaking**（既定 Ctrl+. / ⌘+.）：AI の声を止める．ショートカットは端末にフォーカスがあっても効く．
    - エージェントは長い話の前に要点を話し，「続けてもよろしいですか？」と確認する．
-   - 端末に直接指示を打てる．エージェントは最新のトランスクリプトを読んでから作業し，成果物は記録フォルダに保存する．
-3. **End session → End & write minutes**：聞き取りを止め，残りの発話を文字起こししてから，エージェントに `minutes.md` を書かせて終了する．**Finish now** で待たずに閉じる．
+   - 端末に直接指示を打てる．エージェントは最新のトランスクリプトを読んでから作業し，成果物は作業ディレクトリのルールに従って保存する．
+3. **End session**：確認ダイアログが出る．
+   - **End & wrap up**：聞き取りを止め，残りの発話を文字起こししてから，エージェントに締めを頼む．エージェントはセッションの内容から残す記録（会議なら議事録，開発なら作業ログなど．無しでもよい）を判断し，作業ディレクトリのルール（CLAUDE.md，AGENTS.md，スキル，既存の記録フォルダとその命名）に従って，ファイルの場所・名前・内容を端末で提案する．ユーザーが承認か修正を伝えると書き，`finish_session` を呼ぶ．Volvex はその返信が終わったらエージェントを終了してセッションを閉じる．
+   - **End without wrap-up**：文字起こしだけを残してすぐ閉じる．
+   - 締めの途中でも **Finish now** で待たずに閉じられる．セッション一覧には wrapping up… / wrapped up / no wrap-up / wrap-up unfinished と出る．
 
 ### Settings
 
@@ -73,8 +76,9 @@ Audio の警告：仮想マイクが開けない，Others' voice または Your 
 
 | ツール | 内容 |
 |---|---|
-| `speak(text)` | 会議で話す．Talk が `off` なら断る．トランスクリプトに `ai` として記録する |
-| `get_transcript(limit=40)` | 直近の発話を `[HH:MM:SS] speaker: text` で返す（最大 500） |
+| `speak(text)` | 声に出して話す．Talk が `off` なら断る．トランスクリプトに `ai` として記録する |
+| `get_transcript(start=0, limit=40)` | 発話を `#番号 [HH:MM:SS] speaker: text` で返す．`start` を省くと直近，`start=1` から順にたどると全体（1 回に最大 200） |
+| `finish_session(files)` | 締めを終えたことを知らせる（書いたファイルのパス）．締めを頼まれる前は断る |
 
 ## コマンドライン
 
@@ -103,21 +107,21 @@ uv run volvex voice-test "こんにちは"        # 設定した声で話す
 | `[behavior] periodic` / `periodic_seconds` | 定期送信とその間隔（秒） |
 | `[behavior] pause_seconds` | きっかけの後，人の発話がこの秒数途切れてから送る（0.5〜10） |
 | `[keys] send` / `stop` | ショートカット（例：`Mod+Enter`．`Mod` は Windows で Ctrl，macOS で Cmd） |
-| `[recording] root` | 記録の既定 root（`""` = `~/.volvex/sessions`） |
-| `[recording] recent` | 最近使った root（Volvex が管理） |
+| `[sessions] recent` | 最近使った作業ディレクトリ（Volvex が管理） |
 | `[voice] style_id` / `speed` | VOICEVOX の声と速度 |
 | `[voice] output` | 仮想マイク（`""` = `CABLE Input` / `BlackHole` を自動検出）．Volvex の起動中はマイクと AI の声をここに流し続ける |
 | `[voice] monitor` | AI の声を自分にも流すか（`[audio] speaker` のスピーカーで鳴る） |
 | `[voice] dir` | VOICEVOX の置き場所（`""` = `~/.volvex/voicevox`） |
 | `[voice.readings]` | 読み上げ前の置換（例：`Claude = "クロード"`） |
-| `[minutes] instructions` | 議事録の依頼文（`{minutes_path}` `{transcript_path}` `{title}`） |
+| `[wrap_up] instructions` | 締めの依頼文（`{title}`） |
 | `[[agents]]` | `name`，`kind`（`claude` / `codex`），`command` |
 
 ## データの置き場所
 
 | 場所 | 内容 |
 |---|---|
-| `<root>/<YYYY-MM-DD-HHMM>-<title>/` | `transcript.md`，`transcript.jsonl`，`minutes.md` |
+| `~/.volvex/sessions/<YYYY-MM-DD-HHMM>-<title>/` | `transcript.md`，`transcript.jsonl` |
+| 作業ディレクトリの中 | 締めでエージェントが書く記録（場所と名前はユーザーと合意して決める） |
 | `~/.volvex/config.toml` | 設定 |
 | `~/.volvex/run/<id>/` | エージェントに渡す MCP 設定（チャネルの接続先を含む）と指示文（会議の終了時に削除） |
 | `~/.volvex/voicevox/` | VOICEVOX のランタイム・声・辞書 |

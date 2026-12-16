@@ -114,7 +114,7 @@ export const SettingsDialog = ({
 
   const transcriptSection = (
     <div className="row">
-      <Field label="Language" hint="Language of the meeting, or auto-detect per utterance.">
+      <Field label="Language" hint="Language spoken, or auto-detect per utterance.">
         <select value={draft.language} onChange={(e) => set("language", e.target.value)}>
           {["ja", "en", "auto"].includes(draft.language) ? null : (
             <option value={draft.language}>{draft.language}</option>

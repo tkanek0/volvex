@@ -1,3 +1,4 @@
+import json
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -114,6 +115,48 @@ def test_periodic_sends_undelivered_utterances(setup) -> None:
     manager._tick(meeting)
     assert sent[-1]["meta"]["kinds"] == "periodic"
     assert meeting.delivered_seq == meeting.log.last_seq
+
+
+def test_wrap_up_closes_the_session_only_through_finish_session(setup) -> None:
+    manager, meeting, sent = setup
+    exits: list[bool] = []
+    meeting.agent.ready_for_input = lambda: True  # type: ignore[union-attr]
+    meeting.agent.request_exit = lambda: exits.append(True)  # type: ignore[union-attr]
+    assert manager.finish_session(meeting, []).startswith("Not finished")
+    say(meeting, "最後の発言")
+    manager.end(wrap_up=True)
+    manager._tick(meeting)
+    assert sent[-1]["meta"]["kinds"] == "wrap_up"
+    assert "The session has ended" in sent[-1]["content"]
+    assert "最後の発言" in sent[-1]["content"]
+    manager._tick(meeting)
+    assert meeting.state == "ending" and meeting.exit_requested_at is None
+    manager.finish_session(meeting, ["devlog/2026.md", " "])
+    assert meeting.saved == ["devlog/2026.md"]
+    manager._tick(meeting)
+    assert meeting.exit_requested_at is not None
+
+
+def test_known_dirs_offer_recent_and_trusted_work_folders(tmp_path: Path, monkeypatch) -> None:
+    from volvex.workdirs import known_dirs, list_dir
+
+    work, repo, hidden = tmp_path / "work", tmp_path / "repo", tmp_path / ".state"
+    for folder in (work, repo / "src", hidden):
+        folder.mkdir(parents=True)
+    claude = {
+        "projects": {
+            str(repo): {"hasTrustDialogAccepted": True},
+            str(hidden): {"hasTrustDialogAccepted": True},
+        }
+    }
+    (tmp_path / ".claude.json").write_text(json.dumps(claude), encoding="utf-8")
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "none"))
+    assert known_dirs([str(work), str(tmp_path / "gone")]) == [str(work), str(repo)]
+    listing = list_dir(str(repo))
+    assert [e["name"] for e in listing["entries"]] == ["src"]
+    assert listing["parent"] == str(tmp_path.resolve())
 
 
 def test_listener_is_quiet_only_when_nobody_speaks_and_all_is_transcribed() -> None:

@@ -1,4 +1,4 @@
-"""Application core: ties settings, listening and meetings together.
+"""Application core: ties settings, listening and sessions (meetings in the code) together.
 
 The core knows nothing about the UI transport; it reports changes through ``emit``
 (called from background threads) and is driven through plain method calls.
@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from volvex.config import AudioConfig, Config, save_section
 from volvex.meeting import Event, MeetingManager
 from volvex.voice.output import VoiceOutput, is_virtual
+from volvex.workdirs import known_dirs, list_dir
 
 if TYPE_CHECKING:
     from volvex.audio import AudioSource
@@ -60,10 +61,6 @@ class Volvex:
                 {"name": a.name, "kind": a.kind, "command": list(a.command)}
                 for a in self.config.agents
             ],
-            "recording": {
-                "defaultRoot": str(self.config.recording.default_root),
-                "recent": self.config.recording.recent,
-            },
             "configPath": str(self.config.path),
             "meetings": [m.info() for m in meetings],
             "currentId": self.meetings.current_id,
@@ -74,29 +71,28 @@ class Volvex:
 
     # ---- meetings ----------------------------------------------------------------------
 
-    def start_meeting(self, title: str, root: str, agent: str, cols: int, rows: int) -> None:
-        """Start a meeting, its agent, and listening.
+    def start_meeting(self, title: str, workdir: str, agent: str, cols: int, rows: int) -> None:
+        """Start a session, its agent, and listening.
 
         Args:
-            title: Meeting title.
-            root: Root folder for the record ("" = default).
+            title: Session title.
+            workdir: The agent's working directory.
             agent: Agent preset name.
             cols: Initial terminal width.
             rows: Initial terminal height.
         """
         try:
-            self.meetings.start(title, root, agent, cols, rows)
+            self.meetings.start(title, workdir, agent, cols, rows)
         except Exception as exc:  # noqa: BLE001 - surface to the UI
-            self._notice("error", f"Could not start the meeting: {exc}")
+            self._notice("error", f"Could not start the session: {exc}")
             return
-        self._emit({"type": "recording", "recording": self._recording()})
         self.set_listening(True)
 
-    def end_meeting(self, write_minutes: bool) -> None:
-        """Stop listening, transcribe what is left, then end the meeting.
+    def end_meeting(self, wrap_up: bool) -> None:
+        """Stop listening, transcribe what is left, then end the session.
 
         Args:
-            write_minutes: Ask the agent to write minutes before it exits.
+            wrap_up: Ask the agent to wrap up with the user before the session closes.
         """
         if self.meetings.current is None:
             return
@@ -109,7 +105,7 @@ class Volvex:
                 listener.stop(drain=True)
                 listener.join()
             self._set_status("off")
-            self.meetings.end(write_minutes)
+            self.meetings.end(wrap_up)
 
         threading.Thread(target=finish, name="end-meeting", daemon=True).start()
 
@@ -125,7 +121,7 @@ class Volvex:
             if on and self._listen_status == "off":
                 current = self.meetings.current
                 if current is None or current.state != "live":
-                    self._notice("error", "Start a meeting first.")
+                    self._notice("error", "Start a session first.")
                     return
                 self._set_status("loading")
                 threading.Thread(target=self._start_listening, daemon=True).start()
@@ -272,6 +268,19 @@ class Volvex:
             "warnings": self._route_warnings(defaults["speakers"], defaults["microphones"]),
         }
 
+    def dirs(self, path: str) -> Event:
+        """Folders for choosing a session's working directory.
+
+        Args:
+            path: Folder to list ("" = the starting points, plus the known folders).
+        """
+        try:
+            listing = list_dir(path)
+        except OSError as exc:
+            return {"type": "dirs", "path": path, "error": str(exc)}
+        known = known_dirs(self.config.sessions.recent) if not path else None
+        return {"type": "dirs", **listing, "known": known}
+
     def levels(self) -> Event:
         """Peak levels since the last call, for the meters in Settings, and route glitches."""
         listener = self._listener
@@ -302,12 +311,6 @@ class Volvex:
         self.voice.close()
 
     # ---- helpers -----------------------------------------------------------------------
-
-    def _recording(self) -> dict[str, Any]:
-        return {
-            "defaultRoot": str(self.config.recording.default_root),
-            "recent": self.config.recording.recent,
-        }
 
     def _notice(self, level: str, text: str) -> None:
         self._emit({"type": "notice", "level": level, "text": text})

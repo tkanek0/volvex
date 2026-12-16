@@ -1,6 +1,6 @@
 """User settings in ``~/.volvex/config.toml``.
 
-Audio settings are global. Recording settings decide where meeting records go.
+Audio settings are global; the working directory is chosen per session.
 Agents are launch commands plus which agent they run, so that a wrapper command
 works the same as plain ``claude``.
 """
@@ -20,15 +20,22 @@ AgentKind = Literal["claude", "codex"]
 HOME_DIR = Path(os.environ.get("VOLVEX_HOME", Path.home() / ".volvex"))
 CONFIG_PATH = HOME_DIR / "config.toml"
 
-DEFAULT_MINUTES_INSTRUCTIONS = """\
-Write the minutes of this meeting in Markdown to {minutes_path}, in the language of the \
-meeting. Base them on the whole transcript in {transcript_path} (read it again in full). \
-Include: title and date, participants if identifiable, a short summary, decisions, action \
-items (owner and due date when mentioned) and open questions. The transcript comes from \
-speech recognition and contains errors: correct obvious misrecognitions from context, and \
-never invent facts."""
+DEFAULT_WRAP_UP_INSTRUCTIONS = """\
+Wrap up the session "{title}" with the user:
+1. From the whole transcript (read it with `get_transcript`, page by page) and your work in \
+this session, decide which records are worth keeping: for example minutes of a meeting or \
+discussion, or a log of development work. Keeping nothing is fine.
+2. Look for this working directory's rules for such records and follow them: CLAUDE.md, \
+AGENTS.md, skills, and existing folders of records (e.g. minutes/, discussions/, devlog/) \
+with their file names and format. Without rules, choose a fitting place and name.
+3. Propose to the user, in a normal reply (do not speak), what you will write: each file's \
+path, name and contents. Wait for their approval or changes, then write the files.
+4. Finally call the volvex `finish_session` tool with the files you wrote (an empty list \
+if none); Volvex then closes the session.
+The transcript comes from speech recognition and contains errors: correct obvious \
+misrecognitions from context, and never invent facts."""
 
-_RECENT_ROOTS_MAX = 8
+_RECENT_DIRS_MAX = 8
 
 _DEFAULT_CONFIG = """\
 # Volvex settings. Edited by hand or from the app; comments are kept.
@@ -85,20 +92,19 @@ Codex = "コーデックス"
 AI = "エーアイ"
 Volvex = "ボルベックス"
 
-[recording]
-# Each meeting gets a folder <root>/<YYYY-MM-DD-HHMM>-<title>/ with its transcript and
-# minutes. The agent runs in <root>, so its agent (Claude / Codex) asks once per root
-# whether to trust the folder.
-root = ""  # "" = ~/.volvex/sessions
-# Roots chosen recently in the app (maintained by Volvex).
+[sessions]
+# The agent runs in the working directory chosen for each session. Volvex keeps the
+# transcript in ~/.volvex/sessions/<YYYY-MM-DD-HHMM>-<title>/.
+# Working directories chosen recently in the app (maintained by Volvex).
 recent = []
 
-[minutes]
-# Request sent to the agent when a meeting ends.
-# Placeholders: {minutes_path}, {transcript_path}, {title}.
+[wrap_up]
+# Request sent to the agent when a session ends: it proposes which records to keep and
+# where, following the working directory's rules, and writes them once the user agrees.
+# Placeholders: {title}.
 # instructions = "..."
 
-# Agents a meeting can be started with.
+# Agents a session can be started with.
 # kind: "claude" or "codex"; decides which options Volvex appends to the command.
 # command: the launch command (a wrapper that passes its arguments on works too).
 
@@ -210,21 +216,14 @@ class VoiceConfig:
 
 
 @dataclass
-class RecordingConfig:
-    """Where meeting records go.
+class SessionsConfig:
+    """Session history kept in the settings.
 
     Attributes:
-        root: Default root folder ("" = ``~/.volvex/sessions``).
-        recent: Roots chosen recently, newest first.
+        recent: Working directories chosen recently, newest first.
     """
 
-    root: str = ""
     recent: list[str] = field(default_factory=list)
-
-    @property
-    def default_root(self) -> Path:
-        """Resolved default root."""
-        return expand(self.root) if self.root else HOME_DIR / "sessions"
 
 
 @dataclass(frozen=True)
@@ -251,8 +250,8 @@ class Config:
         behavior: When the agent hears and talks.
         keys: Window shortcuts.
         voice: The agent's voice.
-        recording: Where meeting records go.
-        minutes_instructions: Request sent to the agent when a meeting ends.
+        sessions: Session history.
+        wrap_up_instructions: Request sent to the agent when a session ends.
         agents: Agent presets.
         path: File the settings were read from.
     """
@@ -261,8 +260,8 @@ class Config:
     behavior: BehaviorConfig = field(default_factory=BehaviorConfig)
     keys: KeysConfig = field(default_factory=KeysConfig)
     voice: VoiceConfig = field(default_factory=VoiceConfig)
-    recording: RecordingConfig = field(default_factory=RecordingConfig)
-    minutes_instructions: str = DEFAULT_MINUTES_INSTRUCTIONS
+    sessions: SessionsConfig = field(default_factory=SessionsConfig)
+    wrap_up_instructions: str = DEFAULT_WRAP_UP_INSTRUCTIONS
     agents: list[AgentPreset] = field(default_factory=list)
     path: Path = CONFIG_PATH
 
@@ -325,16 +324,16 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
         behavior.talk = "auto"
     keys = _load_dataclass(KeysConfig, doc.get("keys", {}))
     voice = _load_dataclass(VoiceConfig, doc.get("voice", {}))
-    recording = _load_dataclass(RecordingConfig, doc.get("recording", {}))
-    minutes = str(doc.get("minutes", {}).get("instructions", DEFAULT_MINUTES_INSTRUCTIONS))
+    sessions = _load_dataclass(SessionsConfig, doc.get("sessions", {}))
+    wrap_up = str(doc.get("wrap_up", {}).get("instructions", DEFAULT_WRAP_UP_INSTRUCTIONS))
     agents = [_parse_agent(a) for a in doc.get("agents", [])]
     return Config(
         audio=audio,
         behavior=behavior,
         keys=keys,
         voice=voice,
-        recording=recording,
-        minutes_instructions=minutes,
+        sessions=sessions,
+        wrap_up_instructions=wrap_up,
         agents=agents,
         path=path,
     )
@@ -374,15 +373,13 @@ def save_section(config: Config, name: str, values: dict[str, Any]) -> None:
     config.path.write_text(tomlkit.dumps(doc), encoding="utf-8")
 
 
-def remember_root(config: Config, root: str) -> None:
-    """Put ``root`` first in the recently used roots and persist the list.
+def remember_dir(config: Config, path: str) -> None:
+    """Put ``path`` first in the recently used working directories and persist the list.
 
     Args:
         config: Settings to update.
-        root: Root folder as entered by the user.
+        path: Working directory.
     """
-    recent = [root, *(r for r in config.recording.recent if r != root)][:_RECENT_ROOTS_MAX]
-    config.recording.recent = recent
-    doc = tomlkit.parse(config.path.read_text(encoding="utf-8"))
-    _section(doc, "recording")["recent"] = recent
-    config.path.write_text(tomlkit.dumps(doc), encoding="utf-8")
+    recent = [path, *(r for r in config.sessions.recent if r != path)][:_RECENT_DIRS_MAX]
+    config.sessions.recent = recent
+    save_section(config, "sessions", {"recent": recent})

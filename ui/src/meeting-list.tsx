@@ -14,12 +14,12 @@ const STATE_LABEL: Record<MeetingInfo["state"], string> = {
   ended: "ended",
 };
 
-const MINUTES_LABEL: Record<MeetingInfo["minutes"], string> = {
+const WRAP_LABEL: Record<MeetingInfo["wrap"], string> = {
   none: "",
-  writing: "writing minutes…",
-  done: "minutes saved",
-  skipped: "no minutes",
-  failed: "minutes failed",
+  wrapping: "wrapping up…",
+  done: "wrapped up",
+  skipped: "no wrap-up",
+  unfinished: "wrap-up unfinished",
 };
 
 const day = (seconds: number): string =>
@@ -52,7 +52,7 @@ export const MeetingList = ({ meetings, currentId, viewId, onView, onNew }: Prop
           <span className={`state-badge ${m.state}`}>{STATE_LABEL[m.state]}</span>
           <span className="session-meta">
             {day(m.startedAt)} · {m.agent}
-            {MINUTES_LABEL[m.minutes] && ` · ${MINUTES_LABEL[m.minutes]}`}
+            {WRAP_LABEL[m.wrap] && ` · ${WRAP_LABEL[m.wrap]}`}
           </span>
         </li>
       ))}

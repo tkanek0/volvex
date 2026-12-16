@@ -172,7 +172,7 @@ export const App = () => {
       {dialog === "meeting" && (
         <NewMeetingDialog
           agents={state.agents}
-          recording={state.recording}
+          connection={connection}
           configPath={state.configPath}
           onStart={(meeting) => connection.send({ type: "start_meeting", ...meeting, ...estimateTerminalSize() })}
           onClose={() => setDialog("none")}

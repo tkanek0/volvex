@@ -13,7 +13,7 @@ flowchart LR
       L[リスナー<br/>取り込み→VAD→文字起こし] --> MM[ミーティングマネージャー]
       MM --> LOG[(transcript.md / .jsonl)]
       MM -->|チャネル / PTY 注入| AG
-      MCP[MCP サーバー<br/>speak / get_transcript] --> MM
+      MCP[MCP サーバー<br/>speak / get_transcript / finish_session] --> MM
       MM --> VO[音声出力<br/>VOICEVOX]
       VO --> RT[音声ルーター]
       SRV[HTTP / WebSocket サーバー] <--> CORE[コア Volvex]
@@ -52,25 +52,42 @@ flowchart LR
 
 ## 会議：ミーティングマネージャー（`meeting.py`）
 
-- 単位は会議．同時に動く会議は 1 つ．会議ごとに記録フォルダ `<root>/<YYYY-MM-DD-HHMM>-<title>/` を作り，`transcript.md`（人が読む）と `transcript.jsonl` を発話ごとに追記する．
-- エージェントは記録フォルダではなく **root** を作業ディレクトリにして起動する．Claude はフォルダごとに信頼を確認するので，root にしておけば確認は root ごとに 1 回で済む．
+- 単位はセッション（コードでは meeting）．会議にも，ユーザーとエージェントの 1 対 1 の作業にも使う．同時に動くのは 1 つ．
+- 文字起こしは Volvex の記録フォルダ `~/.volvex/sessions/<YYYY-MM-DD-HHMM>-<title>/` に，`transcript.md`（人が読む）と `transcript.jsonl` として発話ごとに追記する．作業ディレクトリには何も作らない．
+- エージェントはユーザーが選んだ **作業ディレクトリ** で起動する．開発ならリポジトリ，会議なら記録を置くフォルダ．既定値を持たないのは，エージェントがそこで動き，そこのルールに従うので，暗黙に決めると意図しない場所で作業させてしまうため．候補は最近使ったフォルダと，Claude Code（`~/.claude.json` の `hasTrustDialogAccepted`）/ Codex（`trust_level = "trusted"`）で信頼済みのフォルダ（`workdirs.py`）．
+- エージェントは文字起こしを `get_transcript` で読む（番号でページ送りできる）．作業ディレクトリの外のファイルを読ませないので，読むたびの許可確認が要らない．
 - 起動コマンドは設定のエージェントプリセット（`[[agents]]`）の `command` に，Volvex が MCP の接続先・許可するツール・会議の指示文を足したもの（`session/agents.py` の `extra_args`）．引数をそのまま渡すラッパーコマンドでも動く．
-- 終了時はエージェントに議事録（`minutes.md`）を書かせてから終了させる．
+- 終了時は **締め（wrap-up）** を頼む．何を残すか（議事録，作業ログなど）と，どこにどんな名前で置くかは，リポジトリごとにルールが違う（議事録フォルダや `devlog/` の慣習，スキルの規約）．そこで Volvex は決めず，エージェントにセッションの内容と作業ディレクトリのルールから提案させ，ユーザーが端末で承認・修正する．書き終えたエージェントが MCP の `finish_session` を呼ぶと，その返信が終わって入力待ちになった時点でエージェントを終了し，セッションを閉じる．締めの状態は `wrap`（`wrapping` → `done`．頼まなければ `skipped`，`finish_session` の前にエージェントが終わるか Finish now なら `unfinished`）．
+
+```mermaid
+sequenceDiagram
+  actor U as ユーザー
+  participant V as Volvex
+  participant A as エージェント
+  U->>V: End session → End & wrap up
+  V->>V: 聞き取りを止め，残りを文字起こし
+  V->>A: 締めの依頼（wrap_up）
+  A->>U: 残す記録の提案（場所・名前・内容）
+  U->>A: 承認 / 修正
+  A->>A: 記録を書く
+  A->>V: finish_session(files)
+  V->>A: 入力待ちになったら終了させる
+```
 
 ### いつ送るか：タイミングと Talk
 
-送る理由（`RequestKind`）は次のとおり．同じ理由は送信待ちに 1 つだけ積み，送るときは，エージェントの状態の行と送った理由の行に，未送信の発話すべて（長ければ `transcript.md` の行範囲）を続ける．
+送る理由（`RequestKind`）は次のとおり．同じ理由は送信待ちに 1 つだけ積み，送るときは，エージェントの状態の行と送った理由の行に，未送信の発話すべて（長ければ発話の番号の範囲と `get_transcript` の `start`）を続ける．
 
 | 理由 | きっかけ |
 |---|---|
 | `addressed` | キーワード（`[behavior] keywords`）を含む発話（`keyword` が ON のとき） |
 | `talk` | Talk 中の発話すべて，Send now（ボタン / ショートカット．理由の行は「the user pressed Send now」） |
 | `periodic` | 未送信の発話があり，前回の送信から `periodic_seconds` 経過（把握用．話さない） |
-| `minutes` | 会議の終了（議事録の依頼文を添える） |
+| `wrap_up` | セッションの終了（締めの依頼文を添える） |
 
 - キーワードは大文字小文字を区別せず部分一致で探す．ただし英数字で始まる（終わる）キーワードは，その前（後）が英数字でないときだけ一致させる．`AI` が `said` や `email` に反応しないためで，`AIの` のような日本語との連続は一致する．
 - **発話の切れ目を待つ**：きっかけがあっても，人の発話が `pause_seconds` 途切れるまで送らない．一文ごとに送るとエージェントが毎回「黙っておく」と返して無駄が多いため，ひと続きの発言を 1 通にまとめる．途切れたかはリスナーが判定する（`Listener.quiet_since`）：どの音源の VAD も発話中でなく，文字起こし待ちのセグメントも無いときに，最後に発話が閉じた時刻を返す．発話が閉じるのは VAD の無音 `min_silence` の後なので，話し終えてから送るまでは約 `min_silence + pause_seconds`．聞き取りが止まっていれば常に途切れているとみなす．
-- Send と議事録の依頼は待たずに送る（Send はユーザーが送る時点を決めたもの）．Send は Talk に入り，`talk` を積んで待ちを解除する．
+- Send と締めの依頼は待たずに送る（Send はユーザーが送る時点を決めたもの）．Send は Talk に入り，`talk` を積んで待ちを解除する．
 - 会話が途切れない間は定期送信も遅れる．定期送信は把握用なので許容する．
 
 ```mermaid

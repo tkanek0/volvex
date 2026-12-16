@@ -14,7 +14,7 @@ type Props = {
   onStopSpeech: () => void;
 };
 
-/** Center pane: the viewed meeting's agent terminal, its state, and controls to end it. */
+/** Center pane: the viewed session's agent terminal, its state, and controls to end it. */
 export const TerminalPane = ({
   meetings,
   viewId,
@@ -45,8 +45,16 @@ export const TerminalPane = ({
               {viewed.pending.length > 0 && " · sending…"}
             </span>
           )}
-          <code className="pane-record" title={`Record: ${viewed.dir}`}>
-            {viewed.dir}
+          {viewed.state === "ending" && viewed.wrap === "wrapping" && (
+            <span className="agent-state">Wrapping up: agree on the records with the agent below</span>
+          )}
+          <code
+            className="pane-record"
+            title={`Working directory: ${viewed.workdir}\nTranscript: ${viewed.dir}${
+              viewed.saved.length > 0 ? `\nSaved at the wrap-up:\n${viewed.saved.join("\n")}` : ""
+            }`}
+          >
+            {viewed.workdir}
           </code>
           <span className="spacer" />
           {speaking !== null && (
@@ -54,36 +62,17 @@ export const TerminalPane = ({
               ■ Speaking{speaking > 0 ? ` (+${speaking})` : ""} – stop
             </button>
           )}
-          {viewed.state === "live" && !confirmEnd && (
+          {viewed.state === "live" && (
             <button className="danger" onClick={() => setConfirmEnd(true)}>
               End session
             </button>
           )}
-          {viewed.state === "live" && confirmEnd && (
-            <>
-              <button
-                className="primary"
-                disabled={viewed.agentState !== "running"}
-                onClick={() => {
-                  connection.send({ type: "end_meeting", minutes: true });
-                  setConfirmEnd(false);
-                }}
-              >
-                End &amp; write minutes
-              </button>
-              <button
-                onClick={() => {
-                  connection.send({ type: "end_meeting", minutes: false });
-                  setConfirmEnd(false);
-                }}
-              >
-                End without minutes
-              </button>
-              <button onClick={() => setConfirmEnd(false)}>Cancel</button>
-            </>
-          )}
           {viewed.state === "ending" && (
-            <button className="danger" onClick={() => connection.send({ type: "finish_now", id: viewed.id })}>
+            <button
+              className="danger"
+              title="Close the session and the agent without waiting for the wrap-up."
+              onClick={() => connection.send({ type: "finish_now", id: viewed.id })}
+            >
               Finish now
             </button>
           )}
@@ -104,6 +93,16 @@ export const TerminalPane = ({
             connection={connection}
           />
         ))}
+        {viewed !== null && confirmEnd && (
+          <EndDialog
+            agentRunning={viewed.agentState === "running"}
+            onEnd={(wrapUp) => {
+              connection.send({ type: "end_meeting", wrapUp });
+              setConfirmEnd(false);
+            }}
+            onClose={() => setConfirmEnd(false)}
+          />
+        )}
         {viewed === null && (
           <div className="placeholder">
             Start one with “New session”. Its agent runs here as in a normal terminal;
@@ -114,6 +113,32 @@ export const TerminalPane = ({
     </main>
   );
 };
+
+type EndProps = { agentRunning: boolean; onEnd: (wrapUp: boolean) => void; onClose: () => void };
+
+/** Confirms ending the session, normally with a wrap-up by the agent. */
+const EndDialog = ({ agentRunning, onEnd, onClose }: EndProps) => (
+  <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal confirm" onClick={(e) => e.stopPropagation()}>
+      <h2>End this session?</h2>
+      <p className="hint">
+        Volvex stops listening and asks the agent to wrap up: it proposes which records to keep and where,
+        following the working directory's rules, writes them once you agree in its terminal, and then closes
+        the session.
+      </p>
+      <div className="modal-actions">
+        <button onClick={() => onEnd(false)} title="Close the session and the agent now, keeping only the transcript.">
+          End without wrap-up
+        </button>
+        <span className="spacer" />
+        <button onClick={onClose}>Cancel</button>
+        <button className="primary" autoFocus disabled={!agentRunning} onClick={() => onEnd(true)}>
+          End &amp; wrap up
+        </button>
+      </div>
+    </div>
+  </div>
+);
 
 type HostProps = { id: string; visible: boolean; terminals: Terminals; connection: Connection };
 

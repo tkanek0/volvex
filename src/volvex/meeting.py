@@ -1,9 +1,10 @@
-"""Meetings: one recorded meeting with one agent attached.
+"""Sessions (called meetings in the code): one recorded conversation with one agent attached.
 
-A meeting owns a record folder (transcript, minutes) and an agent process. Volvex
-does not interpret the meeting itself: it records what is said, hands the record to
-the agent when the agent is addressed or the user asks, and relays what the agent
-chooses to say.
+A session owns a record folder in ~/.volvex/sessions (its transcript) and an agent process
+running in the working directory the user chose. Volvex does not interpret the conversation
+itself: it records what is said, hands the record to the agent when the agent is addressed
+or the user asks, relays what the agent chooses to say, and at the end asks the agent to
+wrap up (keep the records the working directory's rules call for).
 """
 
 from __future__ import annotations
@@ -21,47 +22,48 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from volvex.config import HOME_DIR, AgentPreset, Config, expand, remember_root, save_section
+from volvex.config import HOME_DIR, AgentPreset, Config, expand, remember_dir, save_section
 from volvex.session.agent import AgentProcess
 from volvex.session.agents import extra_args
 from volvex.transcript import LoggedUtterance, MeetingLog, Utterance
 
 Event = dict[str, Any]
 MeetingState = Literal["live", "ending", "ended"]
-MinutesState = Literal["none", "writing", "done", "skipped", "failed"]
-RequestKind = Literal["addressed", "talk", "periodic", "minutes"]
+WrapState = Literal["none", "wrapping", "done", "skipped", "unfinished"]
+RequestKind = Literal["addressed", "talk", "periodic", "wrap_up"]
 Channel = Callable[[Event], None]
 """Pushes ``{"content", "meta"}`` to the agent's channel (see volvex.channel)."""
 
 _PASTE_MAX_LINES = 30
 _PASTE_MAX_CHARS = 4000
-"""Beyond this, new utterances are referenced by line range instead of pasted."""
+"""Beyond this, new utterances are referenced by number instead of pasted."""
+
+TRANSCRIPT_PAGE = 200
+"""Most utterances ``get_transcript`` returns at once."""
 
 _EXIT_GRACE = 10.0
 """Seconds an agent gets to quit on its own before it is terminated."""
 
-_MESSAGE_HEADER = "[Volvex] Meeting update"
+_MESSAGE_HEADER = "[Volvex] Session update"
 
 _INSTRUCTIONS = """\
-You are connected to a live online meeting through Volvex, as an assistant to the user. \
-In the transcript the user is "me", the other participants are "others", and your own \
-earlier speech is "ai".
+You are connected through Volvex to a live voice session, as an assistant to the user: \
+an online meeting, or the user talking with you alone (e.g. while working together). In \
+the transcript the user is "me", other participants (heard from the speaker) are \
+"others", and your own earlier speech is "ai".
 
-Meeting: {title}
-Record folder: {meeting_dir}
-Transcript (updated live, one utterance per line): {transcript_path}
+Session: {title}
 
 - Messages starting with [Volvex] are sent by Volvex, not typed by the user (they may \
-arrive through the volvex-channel channel). They carry new meeting utterances \
-(transcribed automatically, so expect recognition errors) and say why they were sent. \
-Utterances you received earlier stay valid context; together they are the whole meeting \
-so far.
-- Every other message is typed by the user, who sees your terminal during the meeting. \
+arrive through the volvex-channel channel). They carry new utterances (transcribed \
+automatically, so expect recognition errors) and say why they were sent. Utterances you \
+received earlier stay valid context; together they are the whole session so far.
+- Every other message is typed by the user, who sees your terminal during the session. \
 Before working on it, call `get_transcript` to catch up on what was said since the last \
 [Volvex] message (Volvex delivers utterances only from time to time), and do the work \
-with that meeting context. Answer in a normal reply, do not speak unless asked to, and \
-save files you produce in the record folder.
-- To say something in the meeting, call the volvex `speak` tool. Only text passed to \
+with that context. Answer in a normal reply and do not speak unless asked to. Save files \
+you produce where this working directory's rules say.
+- To say something aloud, call the volvex `speak` tool. Only text passed to \
 `speak` is heard by the participants; your normal replies are visible to the user only.
 - You are either in Listen or in Talk; the user's Talk mode (Off, Auto or Always) sets \
 which. Each [Volvex] message starts with your state and why it was sent.
@@ -76,8 +78,8 @@ say why in one line of normal reply.
   - Talk mode Always: you stay in Talk. Respond to each turn; stay silent only when it is \
 only fillers, backchannels or recognition noise, or clearly meant for someone else. When \
 unsure, speak.
-- The first time you speak in a meeting, make clear that you are an AI assistant. Speak \
-conversationally, in the language of the meeting; no markdown, lists or URLs in speech. \
+- The first time you speak with others present, make clear that you are an AI \
+assistant. Speak conversationally, in the language of the conversation; no markdown, lists or URLs in speech. \
 Usually say two or three sentences. When a full answer needs more, do not cut its \
 content: say the main point first, then ask whether to continue (in Japanese, \
 "続けてもよろしいですか？") and go on in the next `speak` once they agree. \
@@ -85,7 +87,7 @@ Speech is read aloud by a Japanese voice: write English words and names in katak
 (e.g. クロード, エーピーアイ).
 - Do not state facts you are not sure of. If you need the user's input, ask them in a \
 normal reply instead of speaking.
-- At the end Volvex asks you to write the minutes.
+- When the session ends, Volvex asks you to wrap it up.
 """
 
 _REASON: dict[str, str] = {
@@ -113,20 +115,20 @@ class _Request:
 
 @dataclass
 class Meeting:
-    """One meeting and its agent.
+    """One session and its agent.
 
     Attributes:
         id: Short unique id.
-        title: Meeting title.
-        root: Root folder chosen for the record (the agent's working directory).
-        dir: The meeting's record folder.
+        title: Session title.
+        workdir: The agent's working directory.
+        dir: Volvex's record folder of the session (its transcript).
         preset: Agent preset.
         log: Transcript.
     """
 
     id: str
     title: str
-    root: Path
+    workdir: Path
     dir: Path
     preset: AgentPreset
     log: MeetingLog
@@ -134,7 +136,9 @@ class Meeting:
     started_at: float = field(default_factory=time.time)
     ended_at: float | None = None
     state: MeetingState = "live"
-    minutes: MinutesState = "none"
+    wrap: WrapState = "none"
+    saved: list[str] = field(default_factory=list)
+    """Files the agent reported writing at the wrap-up."""
     agent: AgentProcess | None = None
     delivered_seq: int = 0
     delivered_at: float = field(default_factory=time.time)
@@ -143,18 +147,7 @@ class Meeting:
     send_now: bool = False
     channel: Channel | None = None
     pending: list[_Request] = field(default_factory=list)
-    minutes_requested_at: float = 0.0
     exit_requested_at: float | None = None
-
-    @property
-    def transcript_path(self) -> Path:
-        """Human-readable transcript."""
-        return self.dir / "transcript.md"
-
-    @property
-    def minutes_path(self) -> Path:
-        """Minutes written by the agent at the end."""
-        return self.dir / "minutes.md"
 
     @property
     def run_dir(self) -> Path:
@@ -167,6 +160,7 @@ class Meeting:
             "id": self.id,
             "title": self.title,
             "dir": str(self.dir),
+            "workdir": str(self.workdir),
             "agent": self.preset.name,
             "kind": self.preset.kind,
             "command": list(self.preset.command),
@@ -175,7 +169,8 @@ class Meeting:
             "talking": self.talking,
             "channel": self.channel is not None,
             "pending": [r.kind for r in self.pending],
-            "minutes": self.minutes,
+            "wrap": self.wrap,
+            "saved": self.saved,
             "startedAt": self.started_at,
             "endedAt": self.ended_at,
         }
@@ -197,7 +192,7 @@ def _mentions(text: str, keywords: list[str]) -> bool:
 
 
 def _folder_name(title: str, started_at: float) -> str:
-    safe = _TITLE_UNSAFE.sub(" ", title).strip(" .") or "meeting"
+    safe = _TITLE_UNSAFE.sub(" ", title).strip(" .") or "session"
     return f"{datetime.fromtimestamp(started_at):%Y-%m-%d-%H%M}-{'-'.join(safe.split())}"
 
 
@@ -248,12 +243,12 @@ class MeetingManager:
 
     # ---- lifecycle ---------------------------------------------------------------------
 
-    def start(self, title: str, root: str, agent_name: str, cols: int, rows: int) -> Meeting:
-        """Create the record folder and launch the agent in the root folder.
+    def start(self, title: str, workdir: str, agent_name: str, cols: int, rows: int) -> Meeting:
+        """Create the record folder and launch the agent in the working directory.
 
         Args:
-            title: Meeting title.
-            root: Root folder for the record ("" = the configured default).
+            title: Session title.
+            workdir: The agent's working directory (an existing folder).
             agent_name: Agent preset to launch.
             cols: Initial terminal width.
             rows: Initial terminal height.
@@ -262,17 +257,20 @@ class MeetingManager:
             The new meeting.
 
         Raises:
-            RuntimeError: If a meeting is already running or the server is not ready.
+            RuntimeError: If a session is already running, the working directory does not
+                exist, or the server is not ready.
         """
+        workdir_path = expand(workdir.strip()) if workdir.strip() else None
+        if workdir_path is None or not workdir_path.is_dir():
+            raise RuntimeError(f"no such working directory: {workdir or '(none)'}")
         with self._lock:
             if self.current is not None:
-                raise RuntimeError("end the current meeting first")
+                raise RuntimeError("end the current session first")
             if not self.base_url:
                 raise RuntimeError("MCP endpoint not ready")
             preset = self._config.agent(agent_name)
-            root_path = expand(root) if root else self._config.recording.default_root
             started_at = time.time()
-            base = root_path / _folder_name(title, started_at)
+            base = HOME_DIR / "sessions" / _folder_name(title, started_at)
             folder, n = base, 2
             while folder.exists():
                 folder, n = base.with_name(f"{base.name}-{n}"), n + 1
@@ -280,13 +278,13 @@ class MeetingManager:
             log = MeetingLog(
                 folder / "transcript.jsonl",
                 folder / "transcript.md",
-                title=title or "Meeting",
+                title=title or "Session",
                 started_at=started_at,
             )
             meeting = Meeting(
                 id=uuid.uuid4().hex[:8],
-                title=title or "Meeting",
-                root=root_path,
+                title=title or "Session",
+                workdir=workdir_path,
                 dir=folder,
                 preset=preset,
                 log=log,
@@ -295,11 +293,8 @@ class MeetingManager:
             log.subscribe(lambda entry: self._on_entry(meeting, entry))
             self._meetings[meeting.id] = meeting
             self.current_id = meeting.id
-        if root:
-            remember_root(self._config, root)
-        instructions = _INSTRUCTIONS.format(
-            title=meeting.title, meeting_dir=meeting.dir, transcript_path=meeting.transcript_path
-        )
+        remember_dir(self._config, str(workdir_path))
+        instructions = _INSTRUCTIONS.format(title=meeting.title)
         argv = [
             *preset.command,
             *extra_args(
@@ -314,7 +309,7 @@ class MeetingManager:
             meeting.agent = AgentProcess(
                 preset,
                 argv,
-                cwd=root_path,
+                cwd=workdir_path,
                 cols=cols,
                 rows=rows,
                 on_output=lambda data: self._emit({"type": "term", "id": meeting.id, "data": data}),
@@ -325,25 +320,45 @@ class MeetingManager:
         self._update(meeting)
         return meeting
 
-    def end(self, write_minutes: bool) -> None:
-        """End the current meeting. Call after the last utterances were transcribed.
+    def end(self, wrap_up: bool) -> None:
+        """End the current session. Call after the last utterances were transcribed.
 
         Args:
-            write_minutes: Ask the agent to write minutes before it exits.
+            wrap_up: Ask the agent to wrap up with the user; it closes the session with
+                ``finish_session``. Otherwise the agent exits now.
         """
         meeting = self.current
         if meeting is None or meeting.state == "ended":
             return
         meeting.state = "ending"
-        if write_minutes and meeting.agent is not None and meeting.agent.state == "running":
-            meeting.minutes = "writing"
-            meeting.minutes_requested_at = time.time()
+        if wrap_up and meeting.agent is not None and meeting.agent.state == "running":
+            meeting.wrap = "wrapping"
             with self._lock:
-                meeting.pending.append(_Request("minutes"))
+                meeting.pending.append(_Request("wrap_up"))
         else:
-            meeting.minutes = "skipped"
+            meeting.wrap = "skipped"
             self._stop_agent(meeting)
         self._update(meeting)
+
+    def finish_session(self, meeting: Meeting, files: list[str]) -> str:
+        """Handle the ``finish_session`` tool call: the agent finished the wrap-up.
+
+        Args:
+            meeting: Calling session.
+            files: Files the agent wrote.
+
+        Returns:
+            Tool result for the agent.
+        """
+        if meeting.wrap != "wrapping":
+            return (
+                "Not finished: Volvex has not asked you to wrap up. Call this only after the "
+                "session ended and the user agreed on the records."
+            )
+        meeting.saved = [f for f in (str(f).strip() for f in files) if f]
+        meeting.wrap = "done"
+        self._update(meeting)
+        return "Volvex closes the session and this agent once your reply is done."
 
     def mark_ending(self) -> None:
         """Show the current meeting as ending while the last utterances are transcribed."""
@@ -363,8 +378,8 @@ class MeetingManager:
             return
         if meeting.agent is not None:
             meeting.agent.terminate()
-        if meeting.minutes == "writing":
-            meeting.minutes = "done" if self._minutes_written(meeting) else "skipped"
+        if meeting.wrap == "wrapping":
+            meeting.wrap = "unfinished"
         self._finalize(meeting)
 
     def remove(self, meeting_id: str) -> None:
@@ -381,7 +396,7 @@ class MeetingManager:
         self._emit({"type": "meeting_removed", "id": meeting_id})
 
     def shutdown(self) -> None:
-        """Close every meeting without minutes."""
+        """Close every session without a wrap-up."""
         self._closed.set()
         for meeting in list(self._meetings.values()):
             if meeting.state != "ended":
@@ -467,9 +482,9 @@ class MeetingManager:
         """
         meeting = self.current
         if meeting is None or meeting.state != "live":
-            return "No live meeting."
+            return "No live session."
         if meeting.agent is None or meeting.agent.state != "running":
-            return "The meeting's agent is not running."
+            return "The session's agent is not running."
         self._enter_talk(meeting)
         meeting.send_now = True
         self._request(meeting, "talk")
@@ -489,7 +504,7 @@ class MeetingManager:
         if not text:
             return "Nothing to say: text was empty."
         if meeting.state != "live" or meeting.id != self.current_id:
-            return "Not spoken: the meeting is over."
+            return "Not spoken: the session is over."
         if self._config.behavior.talk == "off":
             return (
                 "Not spoken: the user has turned talking off. "
@@ -503,7 +518,7 @@ class MeetingManager:
                 f"Recorded in the transcript, but not heard: {error}. Tell the user in a "
                 "normal reply what you wanted to say."
             )
-        return "Speaking in the meeting now."
+        return "Speaking now."
 
     def _on_entry(self, meeting: Meeting, entry: LoggedUtterance) -> None:
         self._emit({"type": "utterance", "id": meeting.id, "utterance": entry.to_dict()})
@@ -575,16 +590,8 @@ class MeetingManager:
         ):
             self._deliver(meeting)
             return
-        if (
-            meeting.state == "ending"
-            and meeting.minutes == "writing"
-            and not meeting.pending
-            and idle
-            and self._minutes_written(meeting)
-        ):
-            meeting.minutes = "done"
+        if meeting.state == "ending" and meeting.wrap == "done" and not meeting.pending and idle:
             self._stop_agent(meeting)
-            self._update(meeting)
 
     def _paused(self, meeting: Meeting) -> bool:
         """Whether pending requests may go: Send, the end, or nobody spoke for a while."""
@@ -641,7 +648,7 @@ class MeetingManager:
             if r.kind == "talk" and meeting.send_now
             else _REASON[r.kind]
             for r in requests
-            if r.kind != "minutes"
+            if r.kind != "wrap_up"
         ]
         if reasons:
             mode = self._config.behavior.talk
@@ -657,27 +664,18 @@ class MeetingManager:
                 lines.append("New utterances since your last update:")
                 lines += pasted
             else:
-                first = meeting.log.line_of(entries[0].seq)
-                last = meeting.log.line_of(entries[-1].seq)
+                first, last = entries[0].seq, entries[-1].seq
                 lines.append(
-                    f"{len(entries)} new utterances are in {meeting.transcript_path}, lines "
-                    f"{first}-{last}. Read them before answering."
+                    f"{len(entries)} new utterances, #{first}-#{last}: read them with "
+                    f"`get_transcript` (start={first}) before answering."
                 )
-        if any(r.kind == "minutes" for r in requests):
+        if any(r.kind == "wrap_up" for r in requests):
             lines.append("")
             lines.append(
-                "The meeting has ended. "
-                + self._config.minutes_instructions.format(
-                    minutes_path=meeting.minutes_path,
-                    transcript_path=meeting.transcript_path,
-                    title=meeting.title,
-                )
+                "The session has ended. "
+                + self._config.wrap_up_instructions.format(title=meeting.title)
             )
         return "\n".join(lines)
-
-    def _minutes_written(self, meeting: Meeting) -> bool:
-        path = meeting.minutes_path
-        return path.exists() and path.stat().st_mtime >= meeting.minutes_requested_at
 
     def _stop_agent(self, meeting: Meeting) -> None:
         agent = meeting.agent
@@ -696,8 +694,8 @@ class MeetingManager:
             self._notice("info", f"The agent of '{meeting.title}' exited; recording continues.")
             self._update(meeting)
             return
-        if meeting.minutes == "writing":
-            meeting.minutes = "done" if self._minutes_written(meeting) else "failed"
+        if meeting.wrap == "wrapping":
+            meeting.wrap = "unfinished"
         self._finalize(meeting)
 
     def _stop_voice(self) -> None:

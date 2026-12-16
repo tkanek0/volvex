@@ -1,7 +1,7 @@
-"""Volvex's MCP server: the agent's way to read the meeting and speak in it.
+"""Volvex's MCP server: the agent's way to read the session, speak in it and close it.
 
-Every meeting gets its own URL ``/mcp/?token=<secret>``; the secret identifies the
-calling meeting and keeps other local processes out.
+Every session gets its own URL ``/mcp/?token=<secret>``; the secret identifies the
+calling session and keeps other local processes out.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from urllib.parse import parse_qs
 from mcp.server.mcpserver import Context, MCPServer
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from volvex.meeting import Meeting, MeetingManager
+from volvex.meeting import TRANSCRIPT_PAGE, Meeting, MeetingManager
 from volvex.session.agents import MCP_SERVER_NAME
 
 
@@ -21,12 +21,12 @@ def _caller(ctx: Context[Any, Any], meetings: MeetingManager) -> Meeting:
     token = request.query_params.get("token", "") if request is not None else ""
     meeting = meetings.by_token(token)
     if meeting is None:
-        raise ValueError("unknown Volvex meeting")
+        raise ValueError("unknown Volvex session")
     return meeting
 
 
 def build_mcp(meetings: MeetingManager) -> MCPServer:
-    """Create the MCP server exposing ``speak`` and ``get_transcript``.
+    """Create the MCP server exposing ``speak``, ``get_transcript`` and ``finish_session``.
 
     Args:
         meetings: Meeting manager (resolves callers, handles speech).
@@ -36,33 +36,49 @@ def build_mcp(meetings: MeetingManager) -> MCPServer:
     """
     server = MCPServer(
         MCP_SERVER_NAME,
-        instructions="Bridge to a live meeting: read what was said and speak in it.",
+        instructions="Bridge to a live voice session: read what was said and speak in it.",
     )
 
     @server.tool()
     def speak(text: str, ctx: Context[Any, Any]) -> str:
-        """Say something aloud in the meeting. Only this text is heard by participants.
+        """Say something aloud. Only this text is heard by the user and participants.
 
         Args:
-            text: Short, conversational sentence(s) in the meeting's language.
+            text: Short, conversational sentence(s) in the conversation's language.
         """
         return meetings.speak(_caller(ctx, meetings), text)
 
     @server.tool()
-    def get_transcript(ctx: Context[Any, Any], limit: int = 40) -> str:
-        """Recent meeting utterances, oldest first, as "[HH:MM:SS] speaker: text".
+    def get_transcript(ctx: Context[Any, Any], start: int = 0, limit: int = 40) -> str:
+        """Utterances of the session, oldest first, as "#N [HH:MM:SS] speaker: text".
 
-        Speakers: "me" (the user), "others" (other participants), "ai" (you). The full
-        transcript is also in transcript.md in the meeting's record folder.
+        Speakers: "me" (the user), "others" (other participants), "ai" (you). Without
+        ``start`` the most recent ones; to read the whole session, page from start=1.
 
         Args:
-            limit: Maximum number of utterances to return.
+            start: Number of the first utterance to return (1 = the beginning), or 0 for
+                the most recent ones.
+            limit: Maximum number of utterances to return (at most 200).
+        """
+        log = _caller(ctx, meetings).log
+        limit = max(1, min(limit, TRANSCRIPT_PAGE))
+        entries = log.since(start - 1)[:limit] if start > 0 else log.recent(limit)
+        if not entries:
+            return f"(no utterances there; the session has {log.last_seq})"
+        lines = [f"#{entry.seq} {entry.to_line()}" for entry in entries]
+        return "\n".join(
+            [f"Utterances #{entries[0].seq}-#{entries[-1].seq} of {log.last_seq}:", *lines]
+        )
+
+    @server.tool()
+    def finish_session(files: list[str], ctx: Context[Any, Any]) -> str:
+        """Close the session after the wrap-up Volvex asked for, once the user agreed.
+
+        Args:
+            files: Paths of the records you wrote (empty if none).
         """
         meeting = _caller(ctx, meetings)
-        entries = meeting.log.recent(max(1, min(limit, 500)))
-        if not entries:
-            return "(nothing has been said yet)"
-        return "\n".join(entry.to_line() for entry in entries)
+        return meetings.finish_session(meeting, files)
 
     return server
 

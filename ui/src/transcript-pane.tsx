@@ -18,16 +18,16 @@ const clock = (seconds: number): string =>
 type Props = {
   utterances: Utterance[];
   listen: ListenStatus;
-  /** Whether a meeting is live, so listening can be paused or resumed. */
+  /** Whether a session is live, so listening can be paused or resumed. */
   canListen: boolean;
   onListen: (on: boolean) => void;
-  /** Whether this is the live meeting and its agent runs. */
+  /** Whether this is the live session and its agent runs. */
   canSend: boolean;
   onSend: () => void;
 };
 
 /**
- * Right pane: the meeting transcript, with listening above it and following and Send now below.
+ * Right pane: the session transcript, with listening above it and following and Send now below.
  * Instructions to the agent are typed in its terminal.
  */
 export const TranscriptPane = ({ utterances, listen, canListen, onListen, canSend, onSend }: Props) => {

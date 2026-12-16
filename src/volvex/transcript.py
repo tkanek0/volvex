@@ -71,8 +71,6 @@ class MeetingLog:
     """Thread-safe in-memory log of a meeting, mirrored to JSONL and Markdown files.
 
     Speakers are ``me`` and ``others`` (from audio) and ``ai`` (what the agent said).
-    The Markdown file has a fixed-size header followed by one line per utterance, so
-    the line of an utterance is known from its sequence number (see ``line_of``).
 
     Args:
         jsonl: JSONL file to append to, or ``None``.
@@ -80,8 +78,6 @@ class MeetingLog:
         title: Meeting title for the Markdown header.
         started_at: Meeting start (wall clock) for the Markdown header.
     """
-
-    HEADER_LINES = 4
 
     def __init__(
         self,
@@ -99,21 +95,9 @@ class MeetingLog:
             self._markdown = markdown.open("w", encoding="utf-8")
             started = datetime.fromtimestamp(started_at or time.time())
             header = [f"# {title}", "", f"Started: {started:%Y-%m-%d %H:%M}", ""]
-            assert len(header) == self.HEADER_LINES
             self._markdown.write("\n".join(header) + "\n")
             self._markdown.flush()
         self._listeners: list[Callable[[LoggedUtterance], None]] = []
-
-    def line_of(self, seq: int) -> int:
-        """1-based line of an utterance in the Markdown transcript.
-
-        Args:
-            seq: Sequence number of the utterance.
-
-        Returns:
-            Its line number.
-        """
-        return self.HEADER_LINES + seq
 
     def subscribe(self, listener: Callable[[LoggedUtterance], None]) -> None:
         """Register a callback invoked (on the appending thread) for each new entry.

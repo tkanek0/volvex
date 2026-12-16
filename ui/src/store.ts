@@ -7,7 +7,6 @@ import type {
   ListenStatus,
   MeetingInfo,
   NoticeLevel,
-  Recording,
   ServerEvent,
   Utterance,
   VoiceState,
@@ -21,7 +20,6 @@ export type State = {
   behavior: Behavior | null;
   keys: Keys;
   agents: AgentPreset[];
-  recording: Recording;
   configPath: string;
   meetings: MeetingInfo[];
   /** The live (or ending) meeting. */
@@ -47,7 +45,6 @@ export const initialState: State = {
   behavior: null,
   keys: { send: "", stop: "" },
   agents: [],
-  recording: { defaultRoot: "", recent: [] },
   configPath: "",
   meetings: [],
   currentId: null,
@@ -77,7 +74,6 @@ const applyEvent = (state: State, event: ServerEvent): State => {
         behavior: event.behavior,
         keys: event.keys,
         agents: event.agents,
-        recording: event.recording,
         configPath: event.configPath,
         meetings: event.meetings,
         currentId: event.currentId,
@@ -110,8 +106,6 @@ const applyEvent = (state: State, event: ServerEvent): State => {
     }
     case "current":
       return { ...state, currentId: event.id };
-    case "recording":
-      return { ...state, recording: event.recording };
     case "listen":
       return { ...state, listen: event.status };
     case "audio":
@@ -140,6 +134,7 @@ const applyEvent = (state: State, event: ServerEvent): State => {
         },
       };
     case "levels":
+    case "dirs":
       return state;
     case "notice":
       noticeId += 1;

@@ -353,3 +353,13 @@ button.wide { width: 100%; }
 button.icon { border-color: transparent; background: none; padding: 0 8px; color: var(--muted); }
 .shortcut-rows { margin: 8px 12px; }
 .shortcut-row { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border); }
+
+/* ---- new session: working directory ---- */
+.modal .field .dir-current { color: var(--text); word-break: break-all; }
+.modal .field .dir-current.unset { color: var(--muted); font-style: italic; }
+.dir-list { list-style: none; margin: 0 12px; padding: 0; max-height: 220px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+.dir-list button { display: block; width: 100%; text-align: left; border: none; border-radius: 0; background: none; padding: 4px 10px; word-break: break-all; }
+.dir-list button:hover { background: var(--panel-2); }
+.dir-list button.selected { background: var(--panel-2); color: var(--accent); }
+.dir-list .dir-other { color: var(--muted); }
+.modal.confirm { width: 460px; }

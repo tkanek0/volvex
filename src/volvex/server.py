@@ -183,13 +183,13 @@ async def _handle(core: Volvex, ws: WebSocket, message: dict[str, Any]) -> None:
         await asyncio.to_thread(
             core.start_meeting,
             str(message.get("title", "")),
-            str(message.get("root", "")),
+            str(message.get("workdir", "")),
             str(message.get("agent", "")),
             int(message.get("cols", 120)),
             int(message.get("rows", 40)),
         )
     elif kind == "end_meeting":
-        core.end_meeting(bool(message.get("minutes", True)))
+        core.end_meeting(bool(message.get("wrapUp", True)))
     elif kind == "finish_now":
         await asyncio.to_thread(meetings.finish_now, str(message.get("id")))
     elif kind == "remove_meeting":
@@ -215,5 +215,7 @@ async def _handle(core: Volvex, ws: WebSocket, message: dict[str, Any]) -> None:
             await ws.send_json({"type": "notice", "level": "error", "text": f"Voice: {problem}"})
     elif kind == "get_levels":
         await ws.send_json(core.levels())
+    elif kind == "list_dir":
+        await ws.send_json(await asyncio.to_thread(core.dirs, str(message.get("path", ""))))
     elif kind == "get_devices":
         await ws.send_json(await asyncio.to_thread(core.devices))

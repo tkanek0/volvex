@@ -20,13 +20,17 @@ export type AgentPreset = {
 };
 
 export type MeetingState = "live" | "ending" | "ended";
-export type MinutesState = "none" | "writing" | "done" | "skipped" | "failed";
-export type RequestKind = "addressed" | "talk" | "periodic" | "minutes";
+/** The wrap-up at the end: asked for, finished with `finish_session`, not asked, or cut short. */
+export type WrapState = "none" | "wrapping" | "done" | "skipped" | "unfinished";
+export type RequestKind = "addressed" | "talk" | "periodic" | "wrap_up";
 
 export type MeetingInfo = {
   id: string;
   title: string;
+  /** Volvex's record folder (the transcript). */
   dir: string;
+  /** The agent's working directory. */
+  workdir: string;
   agent: string;
   kind: AgentKind;
   command: string[];
@@ -37,12 +41,24 @@ export type MeetingInfo = {
   /** Whether updates reach the agent through its channel (instead of its terminal). */
   channel: boolean;
   pending: RequestKind[];
-  minutes: MinutesState;
+  wrap: WrapState;
+  /** Files the agent reported writing at the wrap-up. */
+  saved: string[];
   startedAt: number;
   endedAt: number | null;
 };
 
-export type Recording = { defaultRoot: string; recent: string[] };
+/** A folder listing for choosing a working directory. */
+export type DirList = {
+  /** Listed folder ("" = the starting points). */
+  path: string;
+  /** Folder above ("" = the starting points, null at the top). */
+  parent?: string | null;
+  entries?: { name: string; path: string }[];
+  /** Recent and agent-trusted folders; only with path "". */
+  known?: string[] | null;
+  error?: string;
+};
 
 export type AudioConfig = {
   speaker: string;
@@ -118,7 +134,6 @@ export type ServerEvent =
       behavior: Behavior;
       keys: Keys;
       agents: AgentPreset[];
-      recording: Recording;
       configPath: string;
       meetings: MeetingInfo[];
       currentId: string | null;
@@ -130,7 +145,6 @@ export type ServerEvent =
   | { type: "meeting"; meeting: MeetingInfo }
   | { type: "meeting_removed"; id: string }
   | { type: "current"; id: string | null }
-  | { type: "recording"; recording: Recording }
   | { type: "listen"; status: ListenStatus }
   | { type: "audio"; audio: AudioConfig }
   | { type: "behavior"; behavior: Behavior }
@@ -139,16 +153,17 @@ export type ServerEvent =
   | { type: "voice_activity"; speaking: boolean; queued: number }
   | ({ type: "devices" } & Devices)
   | ({ type: "levels" } & Levels)
+  | ({ type: "dirs" } & DirList)
   | { type: "term"; id: string; data: string }
   | { type: "term_replay"; id: string; data: string }
   | { type: "notice"; level: NoticeLevel; text: string };
 
-export type NewMeeting = { title: string; root: string; agent: string };
+export type NewMeeting = { title: string; workdir: string; agent: string };
 
 /** Requests sent to the Python server. */
 export type ClientRequest =
   | ({ type: "start_meeting"; cols: number; rows: number } & NewMeeting)
-  | { type: "end_meeting"; minutes: boolean }
+  | { type: "end_meeting"; wrapUp: boolean }
   | { type: "finish_now"; id: string }
   | { type: "remove_meeting"; id: string }
   | { type: "set_behavior"; behavior: Partial<Behavior> }
@@ -160,6 +175,7 @@ export type ClientRequest =
   | { type: "set_audio"; audio: Partial<AudioConfig> }
   | { type: "get_devices" }
   | { type: "get_levels" }
+  | { type: "list_dir"; path: string }
   | { type: "set_voice"; voice: Partial<VoiceSettings> }
   | { type: "test_voice" }
   | { type: "stop_speech" };
