@@ -222,6 +222,8 @@ async def _handle(core: Volvex, ws: WebSocket, message: dict[str, Any]) -> None:
             await ws.send_json({"type": "notice", "level": "error", "text": f"Voice: {problem}"})
     elif kind == "get_levels":
         await ws.send_json(core.levels())
+    elif kind == "load_transcript":
+        await ws.send_json(core.transcript(str(message.get("id"))))
     elif kind == "list_dir":
         await ws.send_json(await asyncio.to_thread(core.dirs, str(message.get("path", ""))))
     elif kind == "get_devices":

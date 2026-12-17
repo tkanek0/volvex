@@ -75,6 +75,13 @@ export const App = () => {
     return () => timers.forEach(window.clearTimeout);
   }, [state.notices]);
 
+  const loaded = state.viewId === null || state.viewId in state.transcripts;
+  useEffect(() => {
+    if (state.connected && !loaded && state.viewId !== null) {
+      connection.send({ type: "load_transcript", id: state.viewId });
+    }
+  }, [connection, state.connected, state.viewId, loaded]);
+
   const refreshDevices = useCallback(() => connection.send({ type: "get_devices" }), [connection]);
   const viewed = state.sessions.find((m) => m.id === state.viewId) ?? null;
 

@@ -141,9 +141,9 @@ export type ServerEvent =
       currentId: string | null;
       listen: ListenStatus;
       voice: VoiceState;
-      transcripts: Record<string, Utterance[]>;
     }
   | { type: "utterance"; id: string; utterance: Utterance }
+  | { type: "transcript"; id: string; utterances: Utterance[] }
   | { type: "session"; session: SessionInfo }
   | { type: "current"; id: string | null }
   | { type: "listen"; status: ListenStatus }
@@ -178,6 +178,7 @@ export type ClientRequest =
   | { type: "get_devices" }
   | { type: "get_levels" }
   | { type: "list_dir"; path: string }
+  | { type: "load_transcript"; id: string }
   | { type: "set_voice"; voice: Partial<VoiceSettings> }
   | { type: "test_voice" }
   | { type: "stop_speech" };

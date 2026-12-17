@@ -28,6 +28,7 @@ export type State = {
   viewId: string | null;
   listen: ListenStatus;
   voice: VoiceState | null;
+  /** Transcripts of the sessions opened so far; a session's is loaded when it is first viewed. */
   transcripts: Record<string, Utterance[]>;
   devices: Devices | null;
   notices: Notice[];
@@ -80,10 +81,14 @@ const applyEvent = (state: State, event: ServerEvent): State => {
         viewId: state.viewId ?? event.currentId ?? event.sessions.at(-1)?.id ?? null,
         listen: event.listen,
         voice: event.voice,
-        transcripts: event.transcripts,
+        transcripts: {},
       };
+    case "transcript":
+      return { ...state, transcripts: { ...state.transcripts, [event.id]: event.utterances } };
     case "utterance": {
-      const list = [...(state.transcripts[event.id] ?? []), event.utterance].slice(-MAX_UTTERANCES);
+      const loaded = state.transcripts[event.id];
+      if (loaded === undefined) return state; // loaded in full once viewed
+      const list = [...loaded, event.utterance].slice(-MAX_UTTERANCES);
       return { ...state, transcripts: { ...state.transcripts, [event.id]: list } };
     }
     case "session": {

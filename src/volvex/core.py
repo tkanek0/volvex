@@ -24,6 +24,10 @@ if TYPE_CHECKING:
 ListenStatus = Literal["off", "loading", "on", "stopping"]
 
 
+_TRANSCRIPT_SENT = 2000
+"""Most utterances of a session sent to the UI when it opens the session."""
+
+
 class Volvex:
     """The running application.
 
@@ -67,7 +71,23 @@ class Volvex:
             "currentId": self.sessions.current_id,
             "listen": self._listen_status,
             "voice": self.voice.state(),
-            "transcripts": {m.id: [e.to_dict() for e in m.log.recent(2000)] for m in sessions},
+        }
+
+    def transcript(self, session_id: str) -> Event:
+        """A session's transcript, for a client that opens the session.
+
+        Args:
+            session_id: Session to read.
+
+        Returns:
+            The ``transcript`` event (no utterances for an unknown session).
+        """
+        session = self.sessions.get(session_id)
+        entries = session.log.recent(_TRANSCRIPT_SENT) if session is not None else []
+        return {
+            "type": "transcript",
+            "id": session_id,
+            "utterances": [e.to_dict() for e in entries],
         }
 
     # ---- sessions ----------------------------------------------------------------------
