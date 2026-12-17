@@ -242,6 +242,7 @@ button.wide { width: 100%; }
 .state-badge.ending { color: #1b1c1f; background: var(--accent); }
 .state-badge.ended { color: var(--muted); border: 1px solid var(--border); }
 .session.ended { opacity: 0.7; }
+.archive summary { color: var(--muted); cursor: pointer; padding: 10px 12px 4px; font-size: 12px; }
 
 .toggle {
   display: inline-flex;

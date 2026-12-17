@@ -16,7 +16,6 @@ export type Terminals = {
   mount: (id: string, host: HTMLDivElement) => void;
   fit: (id: string) => { cols: number; rows: number } | null;
   focus: (id: string) => void;
-  dispose: (id: string) => void;
 };
 
 /** Create the terminal registry; input typed into a terminal goes to its session. */
@@ -67,9 +66,5 @@ export const createTerminals = (connection: Connection): Terminals => {
       return { cols: entry.term.cols, rows: entry.term.rows };
     },
     focus: (id) => entries.get(id)?.term.focus(),
-    dispose: (id) => {
-      entries.get(id)?.term.dispose();
-      entries.delete(id);
-    },
   };
 };

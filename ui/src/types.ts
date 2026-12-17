@@ -42,8 +42,10 @@ export type SessionInfo = {
   channel: boolean;
   pending: RequestKind[];
   wrap: WrapState;
-  /** Files the agent reported writing at the wrap-up. */
+  /** Files the agent reported writing at the wrap-ups. */
   saved: string[];
+  /** Ended and moved to the archive of the session list. */
+  archived: boolean;
   startedAt: number;
   endedAt: number | null;
 };
@@ -143,7 +145,6 @@ export type ServerEvent =
     }
   | { type: "utterance"; id: string; utterance: Utterance }
   | { type: "session"; session: SessionInfo }
-  | { type: "session_removed"; id: string }
   | { type: "current"; id: string | null }
   | { type: "listen"; status: ListenStatus }
   | { type: "audio"; audio: AudioConfig }
@@ -165,7 +166,8 @@ export type ClientRequest =
   | ({ type: "start_session"; cols: number; rows: number } & NewSession)
   | { type: "end_session"; wrapUp: boolean }
   | { type: "finish_now"; id: string }
-  | { type: "remove_session"; id: string }
+  | { type: "resume_session"; id: string; cols: number; rows: number }
+  | { type: "archive_session"; id: string; archived: boolean }
   | { type: "set_behavior"; behavior: Partial<Behavior> }
   | { type: "set_keys"; keys: Partial<Keys> }
   | { type: "send" }

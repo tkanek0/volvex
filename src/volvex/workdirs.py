@@ -13,6 +13,8 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from volvex.session.agents import codex_home
+
 
 def _claude_trusted() -> list[str]:
     """Folders whose trust dialog was accepted in Claude Code (``~/.claude.json``)."""
@@ -31,9 +33,8 @@ def _claude_trusted() -> list[str]:
 
 def _codex_trusted() -> list[str]:
     """Folders trusted in Codex (``[projects."<dir>"] trust_level = "trusted"``)."""
-    base = os.environ.get("CODEX_HOME") or str(Path.home() / ".codex")
     try:
-        config = tomllib.loads((Path(base) / "config.toml").read_text(encoding="utf-8"))
+        config = tomllib.loads((codex_home() / "config.toml").read_text(encoding="utf-8"))
     except OSError, ValueError:
         return []
     return [

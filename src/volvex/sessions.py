@@ -1,7 +1,8 @@
 """Sessions: one recorded conversation with one agent attached.
 
-A session owns a record folder in ~/.volvex/sessions (its transcript) and an agent process
-running in the working directory the user chose. Volvex does not interpret the conversation
+A session owns a record folder in ~/.volvex/sessions (its transcript and session.json) and
+an agent process running in the working directory the user chose. Ended sessions are
+loaded again at startup and can be resumed: the agent continues its own conversation. Volvex does not interpret the conversation
 itself: it records what is said, hands the record to the agent when the agent is addressed
 or the user asks, relays what the agent chooses to say, and at the end asks the agent to
 wrap up (keep the records the working directory's rules call for).
@@ -9,6 +10,7 @@ wrap up (keep the records the working directory's rules call for).
 
 from __future__ import annotations
 
+import json
 import re
 import secrets
 import shutil
@@ -24,13 +26,13 @@ from typing import Any, Literal
 
 from volvex.config import HOME_DIR, AgentPreset, Config, expand, remember_dir, save_section
 from volvex.session.agent import AgentProcess
-from volvex.session.agents import extra_args
+from volvex.session.agents import extra_args, find_conversation, new_conversation
 from volvex.transcript import LoggedUtterance, SessionLog, Utterance
 
 Event = dict[str, Any]
 SessionState = Literal["live", "ending", "ended"]
 WrapState = Literal["none", "wrapping", "done", "skipped", "unfinished"]
-RequestKind = Literal["addressed", "talk", "periodic", "wrap_up"]
+RequestKind = Literal["addressed", "talk", "periodic", "wrap_up", "resumed"]
 Channel = Callable[[Event], None]
 """Pushes ``{"content", "meta"}`` to the agent's channel (see volvex.channel)."""
 
@@ -46,13 +48,16 @@ _EXIT_GRACE = 10.0
 
 _MESSAGE_HEADER = "[Volvex] Session update"
 
+_META = "session.json"
+"""What a record folder needs to list and resume its session after a restart."""
+
 _INSTRUCTIONS = """\
 You are connected through Volvex to a live voice session, as an assistant to the user: \
 an online meeting, or the user talking with you alone (e.g. while working together). In \
 the transcript the user is "me", other participants (heard from the speaker) are \
 "others", and your own earlier speech is "ai".
 
-Session: {title}
+Session: {title} (Volvex session {id})
 
 - Messages starting with [Volvex] are sent by Volvex, not typed by the user (they may \
 arrive through the volvex-channel channel). They carry new utterances (transcribed \
@@ -94,6 +99,7 @@ _REASON: dict[str, str] = {
     "addressed": "a keyword was heard (it may not be meant for you)",
     "talk": "you are in Talk",
     "periodic": "periodic update, for context only (reply with one short line at most)",
+    "resumed": "the user resumed this session after it had ended: it is live again",
 }
 
 _STATE: dict[tuple[str, bool], str] = {
@@ -138,7 +144,10 @@ class Session:
     state: SessionState = "live"
     wrap: WrapState = "none"
     saved: list[str] = field(default_factory=list)
-    """Files the agent reported writing at the wrap-up."""
+    """Files the agent reported writing at the wrap-ups."""
+    conversation: str = ""
+    """The agent's own conversation id, to resume it ("" until known)."""
+    archived: bool = False
     agent: AgentProcess | None = None
     delivered_seq: int = 0
     delivered_at: float = field(default_factory=time.time)
@@ -171,6 +180,7 @@ class Session:
             "pending": [r.kind for r in self.pending],
             "wrap": self.wrap,
             "saved": self.saved,
+            "archived": self.archived,
             "startedAt": self.started_at,
             "endedAt": self.ended_at,
         }
@@ -196,6 +206,37 @@ def _folder_name(title: str, started_at: float) -> str:
     return f"{datetime.fromtimestamp(started_at):%Y-%m-%d-%H%M}-{'-'.join(safe.split())}"
 
 
+def _open_log(folder: Path, title: str, started_at: float) -> SessionLog:
+    return SessionLog(
+        folder / "transcript.jsonl", folder / "transcript.md", title=title, started_at=started_at
+    )
+
+
+def _load(folder: Path) -> Session | None:
+    """An earlier session from its record folder, or None without a readable session.json."""
+    try:
+        meta = json.loads((folder / _META).read_text(encoding="utf-8"))
+        agent = meta["agent"]
+        session = Session(
+            id=str(meta["id"]),
+            title=str(meta["title"]),
+            workdir=Path(meta["workdir"]),
+            dir=folder,
+            preset=AgentPreset(str(agent["name"]), agent["kind"], tuple(agent["command"])),
+            log=_open_log(folder, str(meta["title"]), float(meta["started_at"])),
+            started_at=float(meta["started_at"]),
+            ended_at=meta.get("ended_at") or float(meta["started_at"]),
+            state="ended",
+            wrap="unfinished" if meta.get("wrap") == "wrapping" else meta.get("wrap", "none"),
+            saved=[str(f) for f in meta.get("saved", [])],
+            conversation=str(meta.get("conversation", "")),
+            archived=bool(meta.get("archived", False)),
+        )
+    except OSError, ValueError, KeyError, TypeError:
+        return None
+    return session
+
+
 class SessionManager:
     """Runs sessions; at most one is live (or ending) at a time.
 
@@ -217,6 +258,12 @@ class SessionManager:
         self.quiet_since: Callable[[], float | None] = lambda: 0.0
         """When speech was last heard, None while someone speaks; set by the core."""
         self._closed = threading.Event()
+        root = HOME_DIR / "sessions"
+        for folder in sorted(root.iterdir()) if root.is_dir() else []:
+            session = _load(folder)
+            if session is not None:
+                session.log.subscribe(lambda entry, s=session: self._on_entry(s, entry))
+                self._sessions[session.id] = session
         threading.Thread(target=self._tick_loop, name="session-ticker", daemon=True).start()
 
     # ---- queries -----------------------------------------------------------------------
@@ -275,12 +322,7 @@ class SessionManager:
             while folder.exists():
                 folder, n = base.with_name(f"{base.name}-{n}"), n + 1
             folder.mkdir(parents=True)
-            log = SessionLog(
-                folder / "transcript.jsonl",
-                folder / "transcript.md",
-                title=title or "Session",
-                started_at=started_at,
-            )
+            log = _open_log(folder, title or "Session", started_at)
             session = Session(
                 id=uuid.uuid4().hex[:8],
                 title=title or "Session",
@@ -289,12 +331,68 @@ class SessionManager:
                 preset=preset,
                 log=log,
                 started_at=started_at,
+                conversation=new_conversation(preset.kind),
             )
             log.subscribe(lambda entry: self._on_entry(session, entry))
             self._sessions[session.id] = session
             self.current_id = session.id
         remember_dir(self._config, str(workdir_path))
-        instructions = _INSTRUCTIONS.format(title=session.title)
+        self._launch(session, cols, rows, resume=False)
+        return session
+
+    def resume(self, session_id: str, cols: int, rows: int) -> Session:
+        """Make an ended session live again; its agent continues its own conversation.
+
+        The transcript continues in the same record folder, with the next numbers.
+
+        Args:
+            session_id: Session to resume.
+            cols: Initial terminal width.
+            rows: Initial terminal height.
+
+        Returns:
+            The resumed session.
+
+        Raises:
+            RuntimeError: If a session is already running, the session is not ended, its
+                working directory or the agent's conversation is gone, or the server is not
+                ready.
+        """
+        with self._lock:
+            session = self._sessions.get(session_id)
+            if session is None or session.state != "ended":
+                raise RuntimeError("only an ended session can be resumed")
+            if self.current is not None:
+                raise RuntimeError("end the current session first")
+            if not self.base_url:
+                raise RuntimeError("MCP endpoint not ready")
+            if not session.workdir.is_dir():
+                raise RuntimeError(f"no such working directory: {session.workdir}")
+            if not session.conversation:
+                session.conversation = find_conversation(
+                    session.preset.kind, f"Volvex session {session.id}", session.started_at
+                )
+            if not session.conversation:
+                raise RuntimeError(f"the {session.preset.name} conversation was not found")
+            session.state = "live"
+            session.wrap = "none"
+            session.ended_at = None
+            session.archived = False
+            session.token = secrets.token_urlsafe(24)
+            session.exit_requested_at = None
+            session.talk_until = 0.0
+            session.send_now = False
+            session.channel = None
+            session.delivered_seq = session.log.last_seq
+            session.delivered_at = time.time()
+            session.pending = [_Request("resumed")]
+            self.current_id = session.id
+        self._launch(session, cols, rows, resume=True)
+        return session
+
+    def _launch(self, session: Session, cols: int, rows: int, resume: bool) -> None:
+        preset = session.preset
+        instructions = _INSTRUCTIONS.format(title=session.title, id=session.id)
         argv = [
             *preset.command,
             *extra_args(
@@ -303,22 +401,25 @@ class SessionManager:
                 f"{self.base_url}/channel?token={session.token}",
                 session.run_dir,
                 instructions,
+                session.conversation,
+                resume,
             ),
         ]
         try:
             session.agent = AgentProcess(
                 preset,
                 argv,
-                cwd=workdir_path,
+                cwd=session.workdir,
                 cols=cols,
                 rows=rows,
                 on_output=lambda data: self._emit({"type": "term", "id": session.id, "data": data}),
                 on_exit=lambda: self._on_agent_exit(session),
             )
         except Exception as exc:  # noqa: BLE001 - keep recording without an agent
+            session.pending.clear()
             self._notice("error", f"Could not start the agent '{preset.name}': {exc}")
+        self._save(session)
         self._update(session)
-        return session
 
     def end(self, wrap_up: bool) -> None:
         """End the current session. Call after the last utterances were transcribed.
@@ -355,8 +456,10 @@ class SessionManager:
                 "Not finished: Volvex has not asked you to wrap up. Call this only after the "
                 "session ended and the user agreed on the records."
             )
-        session.saved = [f for f in (str(f).strip() for f in files) if f]
+        written = [f for f in (str(f).strip() for f in files) if f]
+        session.saved = list(dict.fromkeys(session.saved + written))
         session.wrap = "done"
+        self._save(session)
         self._update(session)
         return "Volvex closes the session and this agent once your reply is done."
 
@@ -382,18 +485,19 @@ class SessionManager:
             session.wrap = "unfinished"
         self._finalize(session)
 
-    def remove(self, session_id: str) -> None:
-        """Forget an ended session (its record folder stays).
+    def archive(self, session_id: str, archived: bool) -> None:
+        """Move an ended session to the archive of the list, or back.
 
         Args:
-            session_id: Session to remove.
+            session_id: Session to move.
+            archived: Whether it goes to the archive.
         """
-        with self._lock:
-            session = self._sessions.get(session_id)
-            if session is None or session.state != "ended":
-                return
-            del self._sessions[session_id]
-        self._emit({"type": "session_removed", "id": session_id})
+        session = self._sessions.get(session_id)
+        if session is None or session.state != "ended" or session.archived == archived:
+            return
+        session.archived = archived
+        self._save(session)
+        self._update(session)
 
     def shutdown(self) -> None:
         """Close every session without a wrap-up."""
@@ -712,12 +816,36 @@ class SessionManager:
             session.pending.clear()
             if self.current_id == session.id:
                 self.current_id = None
-        session.log.close()
+        self._save(session)
         shutil.rmtree(session.run_dir, ignore_errors=True)  # holds the MCP secret
         self._update(session)
         self._emit({"type": "current", "id": self.current_id})
 
     # ---- helpers -----------------------------------------------------------------------
+
+    def _save(self, session: Session) -> None:
+        meta = {
+            "id": session.id,
+            "title": session.title,
+            "workdir": str(session.workdir),
+            "agent": {
+                "name": session.preset.name,
+                "kind": session.preset.kind,
+                "command": list(session.preset.command),
+            },
+            "conversation": session.conversation,
+            "started_at": session.started_at,
+            "ended_at": session.ended_at,
+            "wrap": session.wrap,
+            "saved": session.saved,
+            "archived": session.archived,
+        }
+        try:
+            (session.dir / _META).write_text(
+                json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+        except OSError as exc:
+            self._notice("error", f"Could not save {session.dir / _META}: {exc}")
 
     def _update(self, session: Session) -> None:
         self._emit({"type": "session", "session": session.info()})

@@ -94,16 +94,6 @@ const applyEvent = (state: State, event: ServerEvent): State => {
         viewId: isNew ? event.session.id : state.viewId,
       };
     }
-    case "session_removed": {
-      const sessions = state.sessions.filter((m) => m.id !== event.id);
-      const { [event.id]: _removed, ...transcripts } = state.transcripts;
-      return {
-        ...state,
-        sessions,
-        transcripts,
-        viewId: state.viewId === event.id ? (sessions.at(-1)?.id ?? null) : state.viewId,
-      };
-    }
     case "current":
       return { ...state, currentId: event.id };
     case "listen":

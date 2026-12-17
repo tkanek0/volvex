@@ -107,6 +107,8 @@ uv run volvex app --dev        # development: the UI reloads as you edit ui/src
    AGENTS.md and existing record folders). Once you agree it writes them and calls
    `finish_session`, and Volvex closes the session. **End without wrap-up** keeps only the
    transcript.
+4. **Resume** an ended session (also after restarting Volvex) to continue it: the agent
+   continues its own conversation and the transcript continues. **Archive** folds it away.
 
 Volvex keeps the transcript in `~/.volvex/sessions/<YYYY-MM-DD-HHMM>-<title>/`. Settings are in **Settings** and in
 `~/.volvex/config.toml`, which explains its keys; agents (launch command and names) are defined

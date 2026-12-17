@@ -31,32 +31,48 @@ const day = (seconds: number): string =>
     hour12: false,
   });
 
-/** Sidebar: sessions of this run, newest last, and the button to start one. */
-export const SessionList = ({ sessions, currentId, viewId, onView, onNew }: Props) => (
-  <aside className="sidebar">
-    <div className="sidebar-actions">
-      <button className="primary wide" disabled={currentId !== null} onClick={onNew}>
-        New session
-      </button>
-    </div>
-    <h2>Sessions</h2>
-    <ul className="session-list">
-      {sessions.map((m) => (
-        <li
-          key={m.id}
-          className={`session ${m.id === viewId ? "viewed" : ""} ${m.state}`}
-          onClick={() => onView(m.id)}
-        >
-          <span className={`agent-badge ${m.kind}`}>{m.kind === "claude" ? "Claude" : "Codex"}</span>
-          <span className="session-name">{m.title}</span>
-          <span className={`state-badge ${m.state}`}>{STATE_LABEL[m.state]}</span>
-          <span className="session-meta">
-            {day(m.startedAt)} · {m.agent}
-            {WRAP_LABEL[m.wrap] && ` · ${WRAP_LABEL[m.wrap]}`}
-          </span>
-        </li>
-      ))}
-      {sessions.length === 0 && <li className="empty">No sessions yet.</li>}
-    </ul>
-  </aside>
+type ItemProps = { session: SessionInfo; viewed: boolean; onView: (id: string) => void };
+
+const SessionItem = ({ session: m, viewed, onView }: ItemProps) => (
+  <li className={`session ${viewed ? "viewed" : ""} ${m.state}`} onClick={() => onView(m.id)}>
+    <span className={`agent-badge ${m.kind}`}>{m.kind === "claude" ? "Claude" : "Codex"}</span>
+    <span className="session-name">{m.title}</span>
+    <span className={`state-badge ${m.state}`}>{STATE_LABEL[m.state]}</span>
+    <span className="session-meta">
+      {day(m.startedAt)} · {m.agent}
+      {WRAP_LABEL[m.wrap] && ` · ${WRAP_LABEL[m.wrap]}`}
+    </span>
+  </li>
 );
+
+/** Sidebar: sessions, newest last, with archived ones folded below, and the button to start one. */
+export const SessionList = ({ sessions, currentId, viewId, onView, onNew }: Props) => {
+  const active = sessions.filter((m) => !m.archived);
+  const archived = sessions.filter((m) => m.archived);
+  return (
+    <aside className="sidebar">
+      <div className="sidebar-actions">
+        <button className="primary wide" disabled={currentId !== null} onClick={onNew}>
+          New session
+        </button>
+      </div>
+      <h2>Sessions</h2>
+      <ul className="session-list">
+        {active.map((m) => (
+          <SessionItem key={m.id} session={m} viewed={m.id === viewId} onView={onView} />
+        ))}
+        {active.length === 0 && <li className="empty">No sessions yet.</li>}
+      </ul>
+      {archived.length > 0 && (
+        <details className="archive">
+          <summary>Archived ({archived.length})</summary>
+          <ul className="session-list">
+            {archived.map((m) => (
+              <SessionItem key={m.id} session={m} viewed={m.id === viewId} onView={onView} />
+            ))}
+          </ul>
+        </details>
+      )}
+    </aside>
+  );
+};

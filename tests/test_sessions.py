@@ -11,13 +11,16 @@ from volvex.transcript import SessionLog, Utterance
 
 
 @pytest.fixture
-def setup(tmp_path: Path):
+def setup(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr("volvex.sessions.HOME_DIR", tmp_path)
     path = tmp_path / "config.toml"
     path.write_text("", encoding="utf-8")
     manager = SessionManager(Config(path=path), emit=lambda event: None)
     preset = AgentPreset("Claude", "claude", ("claude",))
-    log = SessionLog(tmp_path / "t.jsonl", tmp_path / "t.md", title="t", started_at=time.time())
-    session = Session("m1", "t", tmp_path, tmp_path, preset, log)
+    folder = tmp_path / "sessions" / "s1"
+    folder.mkdir(parents=True)
+    log = SessionLog(folder / "transcript.jsonl", folder / "transcript.md", title="t")
+    session = Session("m1", "t", tmp_path, folder, preset, log, conversation="c-1")
     session.agent = SimpleNamespace(  # type: ignore[assignment]
         state="running", terminate=lambda: None, idle=lambda: True
     )
@@ -135,6 +138,49 @@ def test_wrap_up_closes_the_session_only_through_finish_session(setup) -> None:
     assert session.saved == ["devlog/2026.md"]
     manager._tick(session)
     assert session.exit_requested_at is not None
+
+
+def test_ended_sessions_reload_and_resume_their_conversation(setup, monkeypatch) -> None:
+    manager, session, _ = setup
+    say(session, "前回の話")
+    manager.finish_now(session.id)
+    manager.archive(session.id, True)
+
+    launched: list[list[str]] = []
+
+    def fake_agent(preset, argv, **_):
+        launched.append(argv)
+        return SimpleNamespace(state="running", terminate=lambda: None, idle=lambda: True)
+
+    monkeypatch.setattr("volvex.sessions.AgentProcess", fake_agent)
+    again = SessionManager(manager._config, emit=lambda event: None)
+    again.base_url = "http://127.0.0.1:1"
+    loaded = again.get(session.id)
+    assert loaded is not None and loaded.state == "ended" and loaded.archived
+    assert [e.utterance.text for e in loaded.log.since(0)] == ["前回の話"]
+    again.resume(session.id, 80, 24)
+    assert loaded.state == "live" and not loaded.archived
+    assert launched[0][1:3] == ["--resume", "c-1"]
+    assert [r.kind for r in loaded.pending] == ["resumed"]
+    say(loaded, "続きです")
+    assert loaded.log.last_seq == 2
+    lines = (loaded.dir / "transcript.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 2
+    again.shutdown()
+
+
+def test_codex_conversation_is_found_by_the_session_marker(tmp_path: Path, monkeypatch) -> None:
+    from volvex.session.agents import find_conversation
+
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    day = tmp_path / "sessions" / "2026" / "12" / "17"
+    day.mkdir(parents=True)
+    for name, marker in (("a", "Volvex session other"), ("b", "Volvex session m1")):
+        meta = {"type": "session_meta", "payload": {"id": f"id-{name}"}}
+        text = json.dumps(meta) + "\n" + json.dumps({"text": marker}) + "\n"
+        (day / f"rollout-{name}.jsonl").write_text(text, encoding="utf-8")
+    assert find_conversation("codex", "Volvex session m1", 0) == "id-b"
+    assert find_conversation("codex", "Volvex session m1", time.time() + 60) == ""
 
 
 def test_known_dirs_offer_recent_and_trusted_work_folders(tmp_path: Path, monkeypatch) -> None:

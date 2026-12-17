@@ -15,8 +15,8 @@ uv run volvex app --dev        # UI をソースから配信し，保存する�
 | 場所 | 内容 |
 |---|---|
 | 上部バー | Talk mode（Off / Auto / Always），Settings．サーバーとの接続が切れると下に赤い帯（Disconnected from Volvex — reconnecting…）が出て，つながるまで操作できない |
-| 左 | Sessions（会議の一覧）と New session |
-| 中央 | 上に表示中の会議の状態（会議名，エージェント，届け方 `channel` / `terminal`，● Listen / ● Talk，送信待ち，作業ディレクトリ．マウスを乗せると文字起こしの場所と締めで保存したファイルも出る．締めの間は「Wrapping up」），■ Speaking – stop，End session（締めの間は Finish now）．その下にエージェント端末（そのまま入力できる） |
+| 左 | New session と Sessions（セッションの一覧．Volvex を再起動しても過去のセッションが並ぶ．アーカイブしたものは下の折りたたみ Archived (N) にまとまり，開くと見られる） |
+| 中央 | 上に表示中の会議の状態（会議名，エージェント，届け方 `channel` / `terminal`，● Listen / ● Talk，送信待ち，作業ディレクトリ．マウスを乗せると文字起こしの場所と締めで保存したファイルも出る．締めの間は「Wrapping up」），■ Speaking – stop，End session（締めの間は Finish now．閉じたセッションでは Resume と Archive / Unarchive）．その下にエージェント端末（そのまま入力できる） |
 | 右 | トランスクリプト．上に聞き取りの一時停止／再開，下に Follow latest（最新に追従．上にスクロールすると OFF，ON にすると最下部へ）と **Send now** |
 | 下部 | Others' voice と Your voice のデバイス，言語 |
 
@@ -35,6 +35,8 @@ uv run volvex app --dev        # UI をソースから配信し，保存する�
    - **End & wrap up**：聞き取りを止め，残りの発話を文字起こししてから，エージェントに締めを頼む．エージェントはセッションの内容から残す記録（会議なら議事録，開発なら作業ログなど．無しでもよい）を判断し，作業ディレクトリのルール（CLAUDE.md，AGENTS.md，スキル，既存の記録フォルダとその命名）に従って，ファイルの場所・名前・内容を端末で提案する．ユーザーが承認か修正を伝えると書き，`finish_session` を呼ぶ．Volvex はその返信が終わったらエージェントを終了してセッションを閉じる．
    - **End without wrap-up**：文字起こしだけを残してすぐ閉じる．
    - 締めの途中でも **Finish now** で待たずに閉じられる．セッション一覧には wrapping up… / wrapped up / no wrap-up / wrap-up unfinished と出る．
+4. **Resume**（閉じたセッション．ほかのセッションが動いていないとき）：同じセッションを開き直す．同じ作業ディレクトリ・同じ起動コマンドでエージェントが前回の会話の続きから起動し（Claude は `--resume`，Codex は `resume`），聞き取りが始まる．文字起こしは同じ記録フォルダに続きの番号で追記する．エージェントには再開したことを知らせる．開発の続きや，会議の内容の振り返りに使う．
+5. **Archive**（閉じたセッション）：一覧の下の Archived にしまう．記録は消さない．**Unarchive** で一覧に戻す．Resume したセッションも一覧に戻る．
 
 ### Settings
 
@@ -120,7 +122,7 @@ uv run volvex voice-test "こんにちは"        # 設定した声で話す
 
 | 場所 | 内容 |
 |---|---|
-| `~/.volvex/sessions/<YYYY-MM-DD-HHMM>-<title>/` | `transcript.md`，`transcript.jsonl` |
+| `~/.volvex/sessions/<YYYY-MM-DD-HHMM>-<title>/` | `transcript.md`，`transcript.jsonl`，`session.json`（一覧と Resume に使う．タイトル，作業ディレクトリ，エージェントと起動コマンド，エージェントの会話 ID，締めの状態，保存したファイル，アーカイブ済みか） |
 | 作業ディレクトリの中 | 締めでエージェントが書く記録（場所と名前はユーザーと合意して決める） |
 | `~/.volvex/config.toml` | 設定 |
 | `~/.volvex/run/<id>/` | エージェントに渡す MCP 設定（チャネルの接続先を含む）と指示文（会議の終了時に削除） |

@@ -70,10 +70,12 @@ class LoggedUtterance:
 class SessionLog:
     """Thread-safe in-memory log of a session, mirrored to JSONL and Markdown files.
 
-    Speakers are ``me`` and ``others`` (from audio) and ``ai`` (what the agent said).
+    Speakers are ``me`` and ``others`` (from audio) and ``ai`` (what the agent said). An
+    existing JSONL file is read back, and new utterances continue it (a resumed session).
+    Each append opens the files briefly, so ended sessions hold no open files.
 
     Args:
-        jsonl: JSONL file to append to, or ``None``.
+        jsonl: JSONL file to read and append to, or ``None``.
         markdown: Human-readable transcript to append to, or ``None``.
         title: Session title for the Markdown header.
         started_at: Session start (wall clock) for the Markdown header.
@@ -87,16 +89,16 @@ class SessionLog:
         started_at: float | None = None,
     ) -> None:
         self._lock = threading.Lock()
-        self._items: list[LoggedUtterance] = []
-        self._file = TranscriptLog(jsonl, echo=False)
-        self._markdown: TextIO | None = None
-        if markdown is not None:
+        self._jsonl = jsonl
+        self._markdown = markdown
+        self._items = [
+            LoggedUtterance(seq, utterance) for seq, utterance in enumerate(_read(jsonl), 1)
+        ]
+        if markdown is not None and not markdown.exists():
             markdown.parent.mkdir(parents=True, exist_ok=True)
-            self._markdown = markdown.open("w", encoding="utf-8")
             started = datetime.fromtimestamp(started_at or time.time())
             header = [f"# {title}", "", f"Started: {started:%Y-%m-%d %H:%M}", ""]
-            self._markdown.write("\n".join(header) + "\n")
-            self._markdown.flush()
+            markdown.write_text("\n".join(header) + "\n", encoding="utf-8")
         self._listeners: list[Callable[[LoggedUtterance], None]] = []
 
     def subscribe(self, listener: Callable[[LoggedUtterance], None]) -> None:
@@ -119,10 +121,12 @@ class SessionLog:
         with self._lock:
             entry = LoggedUtterance(seq=len(self._items) + 1, utterance=utterance)
             self._items.append(entry)
-            self._file.append(utterance)
+            if self._jsonl is not None:
+                with self._jsonl.open("a", encoding="utf-8") as file:
+                    file.write(_record(utterance) + "\n")
             if self._markdown is not None:
-                self._markdown.write(entry.to_markdown() + "\n")
-                self._markdown.flush()
+                with self._markdown.open("a", encoding="utf-8") as file:
+                    file.write(entry.to_markdown() + "\n")
         for listener in self._listeners:
             listener(entry)
         return entry
@@ -157,13 +161,22 @@ class SessionLog:
         with self._lock:
             return len(self._items)
 
-    def close(self) -> None:
-        """Close the files; the in-memory log stays readable."""
-        with self._lock:
-            self._file.close()
-            if self._markdown is not None:
-                self._markdown.close()
-                self._markdown = None
+
+def _record(utterance: Utterance) -> str:
+    """One JSONL line for an utterance."""
+    return json.dumps(
+        {**asdict(utterance), "latency": round(utterance.latency, 3)}, ensure_ascii=False
+    )
+
+
+def _read(jsonl: Path | None) -> list[Utterance]:
+    """Utterances of a JSONL file written by ``_record`` (none if it does not exist)."""
+    if jsonl is None or not jsonl.exists():
+        return []
+    fields = Utterance.__dataclass_fields__
+    with jsonl.open(encoding="utf-8") as file:
+        records = [json.loads(line) for line in file if line.strip()]
+    return [Utterance(**{k: v for k, v in r.items() if k in fields}) for r in records]
 
 
 class TranscriptLog:
@@ -194,8 +207,7 @@ class TranscriptLog:
                 flush=True,
             )
         if self._file is not None:
-            record = {**asdict(utterance), "latency": round(utterance.latency, 3)}
-            self._file.write(json.dumps(record, ensure_ascii=False) + "\n")
+            self._file.write(_record(utterance) + "\n")
             self._file.flush()
 
     def close(self) -> None:

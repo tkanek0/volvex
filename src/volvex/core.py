@@ -88,6 +88,21 @@ class Volvex:
             return
         self.set_listening(True)
 
+    def resume_session(self, session_id: str, cols: int, rows: int) -> None:
+        """Resume an ended session, its agent's conversation, and listening.
+
+        Args:
+            session_id: Session to resume.
+            cols: Initial terminal width.
+            rows: Initial terminal height.
+        """
+        try:
+            self.sessions.resume(session_id, cols, rows)
+        except Exception as exc:  # noqa: BLE001 - surface to the UI
+            self._notice("error", f"Could not resume the session: {exc}")
+            return
+        self.set_listening(True)
+
     def end_session(self, wrap_up: bool) -> None:
         """Stop listening, transcribe what is left, then end the session.
 

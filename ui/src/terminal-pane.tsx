@@ -26,6 +26,13 @@ export const TerminalPane = ({
 }: Props) => {
   const viewed = sessions.find((m) => m.id === viewId) ?? null;
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const busy = sessions.some((m) => m.state !== "ended");
+
+  const resume = (id: string): void => {
+    const size = terminals.fit(id) ?? { cols: 120, rows: 40 };
+    terminals.reset(id, "");
+    connection.send({ type: "resume_session", id, ...size });
+  };
 
   return (
     <main className="terminal-pane">
@@ -77,22 +84,41 @@ export const TerminalPane = ({
             </button>
           )}
           {viewed.state === "ended" && (
-            <button onClick={() => connection.send({ type: "remove_session", id: viewed.id })}>
-              Remove from list
-            </button>
+            <>
+              <button
+                disabled={busy}
+                title={
+                  busy
+                    ? "End the current session first."
+                    : "Make this session live again: the agent continues its conversation and the transcript continues."
+                }
+                onClick={() => resume(viewed.id)}
+              >
+                Resume
+              </button>
+              <button
+                title={viewed.archived ? "Move back to the session list." : "Move to the archive under the session list."}
+                onClick={() => connection.send({ type: "archive_session", id: viewed.id, archived: !viewed.archived })}
+              >
+                {viewed.archived ? "Unarchive" : "Archive"}
+              </button>
+            </>
           )}
         </header>
       )}
       <div className="terminal-stack">
-        {sessions.map((m) => (
-          <TerminalHost
-            key={m.id}
-            id={m.id}
-            visible={m.id === viewId}
-            terminals={terminals}
-            connection={connection}
-          />
-        ))}
+        {/* Terminals of ended sessions are created only once viewed: the list keeps them all. */}
+        {sessions
+          .filter((m) => m.id === viewId || m.state !== "ended")
+          .map((m) => (
+            <TerminalHost
+              key={m.id}
+              id={m.id}
+              visible={m.id === viewId}
+              terminals={terminals}
+              connection={connection}
+            />
+          ))}
         {viewed !== null && confirmEnd && (
           <EndDialog
             agentRunning={viewed.agentState === "running"}

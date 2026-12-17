@@ -192,8 +192,15 @@ async def _handle(core: Volvex, ws: WebSocket, message: dict[str, Any]) -> None:
         core.end_session(bool(message.get("wrapUp", True)))
     elif kind == "finish_now":
         await asyncio.to_thread(sessions.finish_now, str(message.get("id")))
-    elif kind == "remove_session":
-        sessions.remove(str(message.get("id")))
+    elif kind == "resume_session":
+        await asyncio.to_thread(
+            core.resume_session,
+            str(message.get("id")),
+            int(message.get("cols", 120)),
+            int(message.get("rows", 40)),
+        )
+    elif kind == "archive_session":
+        sessions.archive(str(message.get("id")), bool(message.get("archived", True)))
     elif kind == "set_behavior":
         await asyncio.to_thread(sessions.set_behavior, dict(message.get("behavior", {})))
     elif kind == "set_keys":

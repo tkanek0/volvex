@@ -7,8 +7,10 @@ arguments through behave exactly like the plain command.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -163,8 +165,63 @@ TRAITS: dict[AgentKind, AgentTraits] = {
 }
 
 
+def codex_home() -> Path:
+    """Codex's data folder (``CODEX_HOME`` or ``~/.codex``)."""
+    return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+
+
+def new_conversation(kind: AgentKind) -> str:
+    """The id Volvex gives the agent's conversation, or "" if the agent picks its own.
+
+    Claude takes an id at launch; Codex's is found afterwards with ``find_conversation``.
+    """
+    return str(uuid.uuid4()) if kind == "claude" else ""
+
+
+def find_conversation(kind: AgentKind, marker: str, since: float) -> str:
+    """Find the id of a conversation the agent picked itself, to resume it.
+
+    Codex records each conversation in ``sessions/**/rollout-*.jsonl``, starting with its
+    id, and keeps the developer instructions in it: the one holding ``marker`` (put in the
+    session instructions) is the session's.
+
+    Args:
+        kind: Agent kind.
+        marker: Text unique to the session's instructions.
+        since: The session start: older records are skipped.
+
+    Returns:
+        The conversation id, or "" if not found.
+    """
+    if kind != "codex":
+        return ""
+    rollouts = sorted(
+        (
+            p
+            for p in (codex_home() / "sessions").rglob("rollout-*.jsonl")
+            if p.stat().st_mtime >= since
+        ),
+        key=lambda p: p.stat().st_mtime,
+        reverse=True,
+    )
+    for path in rollouts:
+        try:
+            text = path.read_text(encoding="utf-8")
+            if marker in text:
+                return str(json.loads(text.partition("\n")[0])["payload"]["id"])
+        except OSError, ValueError, KeyError, TypeError:
+            continue
+    return ""
+
+
 def extra_args(
-    kind: AgentKind, mcp_url: str, channel_url: str, run_dir: Path, instructions: str
+    kind: AgentKind,
+    mcp_url: str,
+    channel_url: str,
+    run_dir: Path,
+    instructions: str,
+    conversation: str,
+    resume: bool,
 ) -> list[str]:
     """Options appended to the launch command.
 
@@ -174,6 +231,8 @@ def extra_args(
         channel_url: URL of Volvex's update stream for this session (Claude's channel).
         run_dir: Private directory for files passed to the agent.
         instructions: Session instructions added to the agent's system prompt.
+        conversation: The agent's conversation id ("" if the agent picks it).
+        resume: Continue that conversation instead of starting it.
 
     Returns:
         Arguments to append.
@@ -195,6 +254,8 @@ def extra_args(
         # Both list options take several values: pass exactly one, attached with "=",
         # so that nothing after them is swallowed.
         return [
+            "--resume" if resume else "--session-id",
+            conversation,
             "--mcp-config",
             str(mcp_file),
             f"--allowedTools={tools}",
@@ -203,7 +264,8 @@ def extra_args(
             str(prompt_file),
         ]
     prefix = f"mcp_servers.{MCP_SERVER_NAME}"
-    args = ["-c", f"{prefix}.url={json.dumps(mcp_url)}"]
+    args = ["resume", conversation] if resume else []
+    args += ["-c", f"{prefix}.url={json.dumps(mcp_url)}"]
     for name in TOOL_NAMES:
         args += ["-c", f'{prefix}.tools.{name}.approval_mode="approve"']
     # A JSON string literal is also a valid TOML basic string.

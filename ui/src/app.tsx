@@ -37,10 +37,7 @@ export const App = () => {
     const offEvent = connection.onEvent((event) => {
       if (event.type === "term") terminals.write(event.id, event.data);
       else if (event.type === "term_replay") terminals.reset(event.id, event.data);
-      else {
-        if (event.type === "session_removed") terminals.dispose(event.id);
-        dispatch({ type: "event", event });
-      }
+      else dispatch({ type: "event", event });
     });
     const offStatus = connection.onStatus((connected) => dispatch({ type: "connected", connected }));
     return () => {
