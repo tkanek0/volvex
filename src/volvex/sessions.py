@@ -32,7 +32,7 @@ from volvex.transcript import LoggedUtterance, SessionLog, Utterance
 Event = dict[str, Any]
 SessionState = Literal["live", "ending", "ended"]
 WrapState = Literal["none", "wrapping", "done", "skipped", "unfinished"]
-RequestKind = Literal["addressed", "talk", "periodic", "wrap_up", "resumed"]
+RequestKind = Literal["addressed", "talk", "periodic", "wrap_up", "wrapping", "resumed"]
 Channel = Callable[[Event], None]
 """Pushes ``{"content", "meta"}`` to the agent's channel (see volvex.channel)."""
 
@@ -92,7 +92,10 @@ Speech is read aloud by a Japanese voice: write English words and names in katak
 (e.g. クロード, エーピーアイ).
 - Do not state facts you are not sure of. If you need the user's input, ask them in a \
 normal reply instead of speaking.
-- When the session ends, Volvex asks you to wrap it up.
+- When the user ("me") asks you to end the session, e.g. by voice ("let's end here"), \
+call `end_session`. Only for the user explicitly ending this session: not when others say \
+a meeting is over, nor when ending something else is discussed.
+- When the session ends (through `end_session` or in Volvex), you wrap it up with the user.
 """
 
 _REASON: dict[str, str] = {
@@ -100,7 +103,13 @@ _REASON: dict[str, str] = {
     "talk": "you are in Talk",
     "periodic": "periodic update, for context only (reply with one short line at most)",
     "resumed": "the user resumed this session after it had ended: it is live again",
+    "wrapping": "the user spoke during the wrap-up",
 }
+
+_WRAP_UP_NOTE = (
+    "Volvex keeps listening until you call `finish_session`: the user may answer by voice. "
+    "When they speak to you, answer with `speak` (in a normal reply if speaking is off)."
+)
 
 _STATE: dict[tuple[str, bool], str] = {
     ("off", False): "Listen (Talk mode Off): do not speak; reply in text when asked",
@@ -257,6 +266,8 @@ class SessionManager:
         """Speech output (``say(text) -> str | None`` error, ``stop()``); set by the core."""
         self.quiet_since: Callable[[], float | None] = lambda: 0.0
         """When speech was last heard, None while someone speaks; set by the core."""
+        self.on_closed: Callable[[], None] = lambda: None
+        """Called when the current session closes (stops listening); set by the core."""
         self._closed = threading.Event()
         root = HOME_DIR / "sessions"
         for folder in sorted(root.iterdir()) if root.is_dir() else []:
@@ -422,11 +433,12 @@ class SessionManager:
         self._update(session)
 
     def end(self, wrap_up: bool) -> None:
-        """End the current session. Call after the last utterances were transcribed.
+        """End the current session (from Volvex).
 
         Args:
             wrap_up: Ask the agent to wrap up with the user; it closes the session with
-                ``finish_session``. Otherwise the agent exits now.
+                ``finish_session``, and listening goes on until then. Otherwise the agent
+                exits now: call after the last utterances were transcribed.
         """
         session = self.current
         if session is None or session.state == "ended":
@@ -440,6 +452,25 @@ class SessionManager:
             session.wrap = "skipped"
             self._stop_agent(session)
         self._update(session)
+
+    def end_session(self, session: Session) -> str:
+        """Handle the ``end_session`` tool call: the user asked the agent to end the session.
+
+        Listening goes on through the wrap-up, as when the user ends it with a wrap-up.
+
+        Args:
+            session: Calling session.
+
+        Returns:
+            Tool result for the agent: the wrap-up instructions.
+        """
+        if session.state != "live" or session.id != self.current_id:
+            return "Not ended: the session is not live."
+        session.state = "ending"
+        session.wrap = "wrapping"
+        session.delivered_seq = session.log.last_seq
+        self._update(session)
+        return f"The session has ended. {self._wrap_up_text(session)}"
 
     def finish_session(self, session: Session, files: list[str]) -> str:
         """Handle the ``finish_session`` tool call: the agent finished the wrap-up.
@@ -607,7 +638,9 @@ class SessionManager:
         text = text.strip()
         if not text:
             return "Nothing to say: text was empty."
-        if session.state != "live" or session.id != self.current_id:
+        if session.id != self.current_id or not (
+            session.state == "live" or session.wrap == "wrapping"
+        ):
             return "Not spoken: the session is over."
         if self._config.behavior.talk == "off":
             return (
@@ -627,7 +660,13 @@ class SessionManager:
     def _on_entry(self, session: Session, entry: LoggedUtterance) -> None:
         self._emit({"type": "utterance", "id": session.id, "utterance": entry.to_dict()})
         utterance = entry.utterance
-        if utterance.speaker == "ai" or session.state != "live":
+        if utterance.speaker == "ai":
+            return
+        if session.wrap == "wrapping":
+            if utterance.speaker == "me":  # others may still be heard after a meeting
+                self._request(session, "wrapping")
+            return
+        if session.state != "live":
             return
         if self._talk_active(session, time.time()):
             self._request(session, "talk")
@@ -698,8 +737,8 @@ class SessionManager:
             self._stop_agent(session)
 
     def _paused(self, session: Session) -> bool:
-        """Whether pending requests may go: Send, the end, or nobody spoke for a while."""
-        if session.send_now or session.state != "live":
+        """Whether pending requests may go: Send now, or nobody spoke for a while."""
+        if session.send_now:
             return True
         quiet_since = self.quiet_since()
         return (
@@ -756,9 +795,12 @@ class SessionManager:
         ]
         if reasons:
             mode = self._config.behavior.talk
-            lines.append(
-                f"State: {_STATE.get((mode, session.talking), _STATE[(mode, mode == 'always')])}."
+            state = (
+                "Wrap-up: agree on the records with the user"
+                if session.wrap == "wrapping"
+                else _STATE.get((mode, session.talking), _STATE[(mode, mode == "always")])
             )
+            lines.append(f"State: {state}.")
             lines.append(f"Sent because: {'; '.join(dict.fromkeys(reasons))}.")
         if not entries:
             lines.append("No new utterances since your last update.")
@@ -775,11 +817,12 @@ class SessionManager:
                 )
         if any(r.kind == "wrap_up" for r in requests):
             lines.append("")
-            lines.append(
-                "The session has ended. "
-                + self._config.wrap_up_instructions.format(title=session.title)
-            )
+            lines.append(f"The session has ended. {self._wrap_up_text(session)}")
         return "\n".join(lines)
+
+    def _wrap_up_text(self, session: Session) -> str:
+        instructions = self._config.wrap_up_instructions.format(title=session.title)
+        return f"{instructions}\n\n{_WRAP_UP_NOTE}"
 
     def _stop_agent(self, session: Session) -> None:
         agent = session.agent
@@ -814,12 +857,15 @@ class SessionManager:
             session.state = "ended"
             session.ended_at = time.time()
             session.pending.clear()
-            if self.current_id == session.id:
+            was_current = self.current_id == session.id
+            if was_current:
                 self.current_id = None
         self._save(session)
         shutil.rmtree(session.run_dir, ignore_errors=True)  # holds the MCP secret
         self._update(session)
         self._emit({"type": "current", "id": self.current_id})
+        if was_current:
+            self.on_closed()
 
     # ---- helpers -----------------------------------------------------------------------
 

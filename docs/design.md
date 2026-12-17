@@ -13,7 +13,7 @@ flowchart LR
       L[リスナー<br/>取り込み→VAD→文字起こし] --> MM[セッションマネージャー]
       MM --> LOG[(transcript.md / .jsonl)]
       MM -->|チャネル / PTY 注入| AG
-      MCP[MCP サーバー<br/>speak / get_transcript / finish_session] --> MM
+      MCP[MCP サーバー<br/>speak / get_transcript /<br/>end_session / finish_session] --> MM
       MM --> VO[音声出力<br/>VOICEVOX]
       VO --> RT[音声ルーター]
       SRV[HTTP / WebSocket サーバー] <--> CORE[コア Volvex]
@@ -62,21 +62,27 @@ flowchart LR
   - どちらもプリセットの起動コマンドに足すだけなので，引数をそのまま渡すラッパーコマンドでもそのまま再開できる．再開時は新しい MCP の秘密を発行し，送る理由 `resumed` で再開を知らせる．
 - エージェントは文字起こしを `get_transcript` で読む（番号でページ送りできる）．作業ディレクトリの外のファイルを読ませないので，読むたびの許可確認が要らない．
 - 起動コマンドは設定のエージェントプリセット（`[[agents]]`）の `command` に，Volvex が MCP の接続先・許可するツール・会議の指示文を足したもの（`session/agents.py` の `extra_args`）．引数をそのまま渡すラッパーコマンドでも動く．
-- 終了時は **締め（wrap-up）** を頼む．何を残すか（議事録，作業ログなど）と，どこにどんな名前で置くかは，リポジトリごとにルールが違う（議事録フォルダや `devlog/` の慣習，スキルの規約）．そこで Volvex は決めず，エージェントにセッションの内容と作業ディレクトリのルールから提案させ，ユーザーが端末で承認・修正する．書き終えたエージェントが MCP の `finish_session` を呼ぶと，その返信が終わって入力待ちになった時点でエージェントを終了し，セッションを閉じる．締めの状態は `wrap`（`wrapping` → `done`．頼まなければ `skipped`，`finish_session` の前にエージェントが終わるか Finish now なら `unfinished`）．
+- 終了時は **締め（wrap-up）** を頼む．何を残すか（議事録，作業ログなど）と，どこにどんな名前で置くかは，リポジトリごとにルールが違う（議事録フォルダや `devlog/` の慣習，スキルの規約）．そこで Volvex は決めず，エージェントにセッションの内容と作業ディレクトリのルールから提案させ，ユーザーが声か端末で承認・修正する．締めは End & wrap up でも，ユーザーに声で頼まれたエージェントが `end_session` を呼んでも始まる（ツールの結果として締めの指示を返す）．締めの間も聞き取りを続け，ユーザー（`me`）の発話を送る理由 `wrapping` で届け，`speak` も許す．声で終わらせたなら声で締めまで済ませたいため．`others` は届けない（会議の後に聞こえる声は締めの相手ではない）．聞き取りはセッションが閉じたとき（`on_closed`）に止める．書き終えたエージェントが MCP の `finish_session` を呼ぶと，その返信が終わって入力待ちになった時点でエージェントを終了し，セッションを閉じる．締めの状態は `wrap`（`wrapping` → `done`．頼まなければ `skipped`，`finish_session` の前にエージェントが終わるか Finish now なら `unfinished`）．
 
 ```mermaid
 sequenceDiagram
   actor U as ユーザー
   participant V as Volvex
   participant A as エージェント
-  U->>V: End session → End & wrap up
-  V->>V: 聞き取りを止め，残りを文字起こし
-  V->>A: 締めの依頼（wrap_up）
+  alt ボタン
+    U->>V: End session → End & wrap up
+    V->>A: 締めの依頼（wrap_up）
+  else 声
+    U->>A: 「終わりにしよう」
+    A->>V: end_session()
+    V-->>A: 締めの指示
+  end
   A->>U: 残す記録の提案（場所・名前・内容）
-  U->>A: 承認 / 修正
+  U->>A: 承認 / 修正（声は wrapping で届く）
   A->>A: 記録を書く
   A->>V: finish_session(files)
   V->>A: 入力待ちになったら終了させる
+  V->>V: 聞き取りを止める
 ```
 
 ### いつ送るか：タイミングと Talk
@@ -89,6 +95,7 @@ sequenceDiagram
 | `talk` | Talk 中の発話すべて，Send now（ボタン / ショートカット．理由の行は「the user pressed Send now」） |
 | `periodic` | 未送信の発話があり，前回の送信から `periodic_seconds` 経過（把握用．話さない） |
 | `resumed` | Resume で開き直した（それまでの発話は送信済みとみなす） |
+| `wrapping` | 締めの間のユーザーの発話（状態の行は `Wrap-up`） |
 | `wrap_up` | セッションの終了（締めの依頼文を添える） |
 
 - キーワードは大文字小文字を区別せず部分一致で探す．ただし英数字で始まる（終わる）キーワードは，その前（後）が英数字でないときだけ一致させる．`AI` が `said` や `email` に反応しないためで，`AIの` のような日本語との連続は一致する．

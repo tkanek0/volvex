@@ -28,8 +28,9 @@ discussion, or a log of development work. Keeping nothing is fine.
 2. Look for this working directory's rules for such records and follow them: CLAUDE.md, \
 AGENTS.md, skills, and existing folders of records (e.g. minutes/, discussions/, devlog/) \
 with their file names and format. Without rules, choose a fitting place and name.
-3. Propose to the user, in a normal reply (do not speak), what you will write: each file's \
-path, name and contents. Wait for their approval or changes, then write the files.
+3. Propose to the user, in a normal reply, what you will write: each file's path, name and \
+contents (with `speak`, say only the gist and that the details are in your terminal). Wait \
+for their approval or changes, then write the files.
 4. Finally call the volvex `finish_session` tool with the files you wrote (an empty list \
 if none); Volvex then closes the session.
 The transcript comes from speech recognition and contains errors: correct obvious \

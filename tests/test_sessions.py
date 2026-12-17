@@ -140,6 +140,21 @@ def test_wrap_up_closes_the_session_only_through_finish_session(setup) -> None:
     assert session.exit_requested_at is not None
 
 
+def test_end_session_tool_starts_a_wrap_up_heard_by_voice(setup) -> None:
+    manager, session, sent = setup
+    result = manager.end_session(session)
+    assert result.startswith("The session has ended") and "finish_session" in result
+    assert session.state == "ending" and session.wrap == "wrapping"
+    assert manager.end_session(session).startswith("Not ended")
+    say(session, "会議は終わりです", speaker="others")
+    assert not session.pending
+    say(session, "議事録はそれでお願い", speaker="me")
+    manager._tick(session)
+    assert sent[-1]["meta"]["kinds"] == "wrapping"
+    assert "State: Wrap-up" in sent[-1]["content"]
+    assert not manager.speak(session, "承知しました").startswith("Not spoken: the session")
+
+
 def test_ended_sessions_reload_and_resume_their_conversation(setup, monkeypatch) -> None:
     manager, session, _ = setup
     say(session, "前回の話")

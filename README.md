@@ -102,9 +102,10 @@ uv run volvex app --dev        # development: the UI reloads as you edit ui/src
      **Ctrl+.** stops its voice.
    - Type instructions straight into its terminal ("research prior cases on this"). It reads
      the latest transcript first and saves what it produces where the folder's rules say.
-3. **End session → End & wrap up**: the last utterances are transcribed and the agent proposes
-   in its terminal which records to keep, where and under which names (following CLAUDE.md,
-   AGENTS.md and existing record folders). Once you agree it writes them and calls
+3. **End session → End & wrap up** (or ask the agent by voice to end the session): the agent
+   proposes which records to keep, where and under which names (following CLAUDE.md,
+   AGENTS.md and existing record folders). Volvex keeps listening, so you can answer by voice or
+   in its terminal. Once you agree it writes them and calls
    `finish_session`, and Volvex closes the session. **End without wrap-up** keeps only the
    transcript.
 4. **Resume** an ended session (also after restarting Volvex) to continue it: the agent

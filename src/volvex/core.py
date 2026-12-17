@@ -42,6 +42,7 @@ class Volvex:
         self.voice = VoiceOutput(config, emit)
         self.sessions.voice = self.voice
         self.sessions.quiet_since = self._quiet_since
+        self.sessions.on_closed = lambda: self.set_listening(False)
         self._transcriber: CohereLocalTranscriber | None = None
         self._listener: Any = None  # volvex.pipeline.Listener, imported lazily
         self._listen_status: ListenStatus = "off"
@@ -104,12 +105,18 @@ class Volvex:
         self.set_listening(True)
 
     def end_session(self, wrap_up: bool) -> None:
-        """Stop listening, transcribe what is left, then end the session.
+        """End the session: with a wrap-up, listening goes on until the session closes.
+
+        Without, stop listening and transcribe what is left first.
 
         Args:
             wrap_up: Ask the agent to wrap up with the user before the session closes.
         """
-        if self.sessions.current is None:
+        current = self.sessions.current
+        if current is None:
+            return
+        if wrap_up and current.agent is not None and current.agent.state == "running":
+            self.sessions.end(True)  # listening goes on through the wrap-up
             return
         self.sessions.mark_ending()
 
@@ -127,7 +134,7 @@ class Volvex:
     # ---- listening ---------------------------------------------------------------------
 
     def set_listening(self, on: bool) -> None:
-        """Pause or resume listening within the live session.
+        """Pause or resume listening within the live session (or its wrap-up).
 
         Args:
             on: Desired state.
@@ -135,7 +142,7 @@ class Volvex:
         with self._lock:
             if on and self._listen_status == "off":
                 current = self.sessions.current
-                if current is None or current.state != "live":
+                if current is None or not (current.state == "live" or current.wrap == "wrapping"):
                     self._notice("error", "Start a session first.")
                     return
                 self._set_status("loading")

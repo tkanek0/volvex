@@ -53,7 +53,7 @@ export const TerminalPane = ({
             </span>
           )}
           {viewed.state === "ending" && viewed.wrap === "wrapping" && (
-            <span className="agent-state">Wrapping up: agree on the records with the agent below</span>
+            <span className="agent-state">Wrapping up: agree on the records with the agent, by voice or below</span>
           )}
           <code
             className="pane-record"
@@ -148,9 +148,9 @@ const EndDialog = ({ agentRunning, onEnd, onClose }: EndProps) => (
     <div className="modal confirm" onClick={(e) => e.stopPropagation()}>
       <h2>End this session?</h2>
       <p className="hint">
-        Volvex stops listening and asks the agent to wrap up: it proposes which records to keep and where,
-        following the working directory's rules, writes them once you agree in its terminal, and then closes
-        the session.
+        Volvex asks the agent to wrap up: it proposes which records to keep and where, following the working
+        directory's rules, writes them once you agree (by voice or in its terminal), and then closes the session.
+        Listening goes on until then.
       </p>
       <div className="modal-actions">
         <button onClick={() => onEnd(false)} title="Close the session and the agent now, keeping only the transcript.">

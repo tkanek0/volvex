@@ -26,7 +26,7 @@ def _caller(ctx: Context[Any, Any], sessions: SessionManager) -> Session:
 
 
 def build_mcp(sessions: SessionManager) -> MCPServer:
-    """Create the MCP server exposing ``speak``, ``get_transcript`` and ``finish_session``.
+    """Create the MCP server exposing ``speak``, ``get_transcript`` and the session's end.
 
     Args:
         sessions: Session manager (resolves callers, handles speech).
@@ -69,6 +69,15 @@ def build_mcp(sessions: SessionManager) -> MCPServer:
         return "\n".join(
             [f"Utterances #{entries[0].seq}-#{entries[-1].seq} of {log.last_seq}:", *lines]
         )
+
+    @server.tool()
+    def end_session(ctx: Context[Any, Any]) -> str:
+        """End the session when the user ("me") explicitly asks you to, e.g. by voice.
+
+        Not when others say a meeting is over or ending something else is discussed. Returns
+        the wrap-up instructions; the session closes with ``finish_session``.
+        """
+        return sessions.end_session(_caller(ctx, sessions))
 
     @server.tool()
     def finish_session(files: list[str], ctx: Context[Any, Any]) -> str:
