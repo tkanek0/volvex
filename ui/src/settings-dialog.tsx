@@ -183,7 +183,7 @@ export const SettingsDialog = ({
         </Field>
         <Field
           label="Back to Listen after (s)"
-          hint="In Talk mode Auto, Talk ends this long after entering it or after the agent last spoke."
+          hint="In Talk mode Auto, Talk ends this long after entering it or after the agent's voice stops."
         >
           <NumberField
             value={behavior.listen_after}
