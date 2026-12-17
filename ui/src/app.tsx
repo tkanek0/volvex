@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
 import { connect } from "./api";
 import { SettingsDialog } from "./settings-dialog";
-import { MeetingList } from "./meeting-list";
-import { NewMeetingDialog } from "./new-meeting-dialog";
+import { SessionList } from "./session-list";
+import { NewSessionDialog } from "./new-session-dialog";
 import { initialState, reducer } from "./store";
 import { TerminalPane } from "./terminal-pane";
 import { display, matches, setBound } from "./keys";
@@ -31,14 +31,14 @@ export const App = () => {
   const connection = useMemo(connect, []);
   const terminals = useMemo(() => createTerminals(connection), [connection]);
   const [state, dispatch] = useReducer(reducer, initialState);
-  const [dialog, setDialog] = useState<"none" | "audio" | "meeting">("none");
+  const [dialog, setDialog] = useState<"none" | "audio" | "session">("none");
 
   useEffect(() => {
     const offEvent = connection.onEvent((event) => {
       if (event.type === "term") terminals.write(event.id, event.data);
       else if (event.type === "term_replay") terminals.reset(event.id, event.data);
       else {
-        if (event.type === "meeting_removed") terminals.dispose(event.id);
+        if (event.type === "session_removed") terminals.dispose(event.id);
         dispatch({ type: "event", event });
       }
     });
@@ -49,7 +49,7 @@ export const App = () => {
     };
   }, [connection, terminals]);
 
-  const current = state.meetings.find((m) => m.id === state.currentId) ?? null;
+  const current = state.sessions.find((m) => m.id === state.currentId) ?? null;
   const live = current?.state === "live";
   const agentRunning = live && current?.agentState === "running";
   const send = useCallback(() => connection.send({ type: "send" }), [connection]);
@@ -79,7 +79,7 @@ export const App = () => {
   }, [state.notices]);
 
   const refreshDevices = useCallback(() => connection.send({ type: "get_devices" }), [connection]);
-  const viewed = state.meetings.find((m) => m.id === state.viewId) ?? null;
+  const viewed = state.sessions.find((m) => m.id === state.viewId) ?? null;
 
   return (
     <div className={`app ${state.connected ? "" : "offline"}`}>
@@ -108,15 +108,15 @@ export const App = () => {
       </header>
       {!state.connected && <div className="offline-banner">Disconnected from Volvex — reconnecting…</div>}
       <div className="body">
-        <MeetingList
-          meetings={state.meetings}
+        <SessionList
+          sessions={state.sessions}
           currentId={state.currentId}
           viewId={state.viewId}
           onView={(id) => dispatch({ type: "view", id })}
-          onNew={() => setDialog("meeting")}
+          onNew={() => setDialog("session")}
         />
         <TerminalPane
-          meetings={state.meetings}
+          sessions={state.sessions}
           viewId={state.viewId}
           terminals={terminals}
           connection={connection}
@@ -169,12 +169,12 @@ export const App = () => {
           onRefreshDevices={refreshDevices}
         />
       )}
-      {dialog === "meeting" && (
-        <NewMeetingDialog
+      {dialog === "session" && (
+        <NewSessionDialog
           agents={state.agents}
           connection={connection}
           configPath={state.configPath}
-          onStart={(meeting) => connection.send({ type: "start_meeting", ...meeting, ...estimateTerminalSize() })}
+          onStart={(session) => connection.send({ type: "start_session", ...session, ...estimateTerminalSize() })}
           onClose={() => setDialog("none")}
         />
       )}

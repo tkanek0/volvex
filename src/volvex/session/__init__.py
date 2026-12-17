@@ -1,1 +1,1 @@
-"""Agent sessions: launch commands in a PTY and bridge them to the meeting."""
+"""Agent sessions: launch commands in a PTY and bridge them to the session."""

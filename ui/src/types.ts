@@ -19,12 +19,12 @@ export type AgentPreset = {
   command: string[];
 };
 
-export type MeetingState = "live" | "ending" | "ended";
+export type SessionState = "live" | "ending" | "ended";
 /** The wrap-up at the end: asked for, finished with `finish_session`, not asked, or cut short. */
 export type WrapState = "none" | "wrapping" | "done" | "skipped" | "unfinished";
 export type RequestKind = "addressed" | "talk" | "periodic" | "wrap_up";
 
-export type MeetingInfo = {
+export type SessionInfo = {
   id: string;
   title: string;
   /** Volvex's record folder (the transcript). */
@@ -34,7 +34,7 @@ export type MeetingInfo = {
   agent: string;
   kind: AgentKind;
   command: string[];
-  state: MeetingState;
+  state: SessionState;
   agentState: "running" | "exited";
   /** Whether the agent is in Talk (may respond to every utterance). */
   talking: boolean;
@@ -107,7 +107,7 @@ export type ListenStatus = "off" | "loading" | "on" | "stopping";
 export type Devices = {
   speakers: string[];
   microphones: string[];
-  /** Speakers that are virtual cables: the choices for the meeting's microphone. */
+  /** Speakers that are virtual cables: the choices for the meeting app's microphone. */
   virtual: string[];
   defaults: { speakers: string; microphones: string };
   /** Problems in the chosen route, e.g. the virtual microphone's other end chosen as the microphone. */
@@ -119,7 +119,7 @@ export type Levels = {
   mic: number | null;
   output: number | null;
   monitor: number | null;
-  meeting: number | null;
+  others: number | null;
   underruns: number;
   drops: number;
 };
@@ -135,15 +135,15 @@ export type ServerEvent =
       keys: Keys;
       agents: AgentPreset[];
       configPath: string;
-      meetings: MeetingInfo[];
+      sessions: SessionInfo[];
       currentId: string | null;
       listen: ListenStatus;
       voice: VoiceState;
       transcripts: Record<string, Utterance[]>;
     }
   | { type: "utterance"; id: string; utterance: Utterance }
-  | { type: "meeting"; meeting: MeetingInfo }
-  | { type: "meeting_removed"; id: string }
+  | { type: "session"; session: SessionInfo }
+  | { type: "session_removed"; id: string }
   | { type: "current"; id: string | null }
   | { type: "listen"; status: ListenStatus }
   | { type: "audio"; audio: AudioConfig }
@@ -158,14 +158,14 @@ export type ServerEvent =
   | { type: "term_replay"; id: string; data: string }
   | { type: "notice"; level: NoticeLevel; text: string };
 
-export type NewMeeting = { title: string; workdir: string; agent: string };
+export type NewSession = { title: string; workdir: string; agent: string };
 
 /** Requests sent to the Python server. */
 export type ClientRequest =
-  | ({ type: "start_meeting"; cols: number; rows: number } & NewMeeting)
-  | { type: "end_meeting"; wrapUp: boolean }
+  | ({ type: "start_session"; cols: number; rows: number } & NewSession)
+  | { type: "end_session"; wrapUp: boolean }
   | { type: "finish_now"; id: string }
-  | { type: "remove_meeting"; id: string }
+  | { type: "remove_session"; id: string }
   | { type: "set_behavior"; behavior: Partial<Behavior> }
   | { type: "set_keys"; keys: Partial<Keys> }
   | { type: "send" }

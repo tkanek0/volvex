@@ -175,7 +175,7 @@ def main() -> None:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    app = sub.add_parser("app", help="open the Volvex window (meetings, transcript, settings)")
+    app = sub.add_parser("app", help="open the Volvex window (sessions, transcript, settings)")
     app.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default: any free)")
     view = app.add_mutually_exclusive_group()
     view.add_argument("--browser", action="store_true", help="use the default browser")

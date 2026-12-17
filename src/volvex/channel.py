@@ -1,9 +1,9 @@
-"""Channel bridge: a stdio MCP server that pushes Volvex's meeting updates into Claude Code.
+"""Channel bridge: a stdio MCP server that pushes Volvex's session updates into Claude Code.
 
 Claude Code starts this process (``python -m volvex.channel``) as an MCP server and,
 when loaded as a development channel, shows every ``notifications/claude/channel`` it
 sends as a message in the session, without touching the input box. The bridge reads
-those messages from Volvex's ``/channel`` stream (URL with the meeting's secret in
+those messages from Volvex's ``/channel`` stream (URL with the session's secret in
 ``VOLVEX_CHANNEL_URL``). See docs/design.md.
 """
 
@@ -21,7 +21,7 @@ PROTOCOL_VERSION = "2025-06-18"
 """A revision Claude Code registers channels for (newer runtimes may not)."""
 
 _INSTRUCTIONS = (
-    "Messages from this channel are meeting updates sent by Volvex, not typed by the user."
+    "Messages from this channel are session updates sent by Volvex, not typed by the user."
 )
 
 _write_lock = threading.Lock()

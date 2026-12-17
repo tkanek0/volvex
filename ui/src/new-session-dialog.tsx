@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { Connection } from "./api";
-import type { AgentPreset, DirList, NewMeeting } from "./types";
+import type { AgentPreset, DirList, NewSession } from "./types";
 
 type Props = {
   agents: AgentPreset[];
   connection: Connection;
   configPath: string;
-  onStart: (meeting: NewMeeting) => void;
+  onStart: (session: NewSession) => void;
   onClose: () => void;
 };
 
@@ -14,7 +14,7 @@ type Props = {
  * Dialog that starts a session: title, working directory and agent. The working directory
  * has no default: the user picks a recent or agent-trusted folder, or browses to another.
  */
-export const NewMeetingDialog = ({ agents, connection, configPath, onStart, onClose }: Props) => {
+export const NewSessionDialog = ({ agents, connection, configPath, onStart, onClose }: Props) => {
   const [title, setTitle] = useState("");
   const [agent, setAgent] = useState(agents[0]?.name ?? "");
   const [known, setKnown] = useState<string[]>([]);

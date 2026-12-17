@@ -12,24 +12,24 @@ from urllib.parse import parse_qs
 from mcp.server.mcpserver import Context, MCPServer
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from volvex.meeting import TRANSCRIPT_PAGE, Meeting, MeetingManager
 from volvex.session.agents import MCP_SERVER_NAME
+from volvex.sessions import TRANSCRIPT_PAGE, Session, SessionManager
 
 
-def _caller(ctx: Context[Any, Any], meetings: MeetingManager) -> Meeting:
+def _caller(ctx: Context[Any, Any], sessions: SessionManager) -> Session:
     request = ctx.request_context.request
     token = request.query_params.get("token", "") if request is not None else ""
-    meeting = meetings.by_token(token)
-    if meeting is None:
+    session = sessions.by_token(token)
+    if session is None:
         raise ValueError("unknown Volvex session")
-    return meeting
+    return session
 
 
-def build_mcp(meetings: MeetingManager) -> MCPServer:
+def build_mcp(sessions: SessionManager) -> MCPServer:
     """Create the MCP server exposing ``speak``, ``get_transcript`` and ``finish_session``.
 
     Args:
-        meetings: Meeting manager (resolves callers, handles speech).
+        sessions: Session manager (resolves callers, handles speech).
 
     Returns:
         The MCP server; mount ``streamable_http_app()`` and run its session manager.
@@ -46,7 +46,7 @@ def build_mcp(meetings: MeetingManager) -> MCPServer:
         Args:
             text: Short, conversational sentence(s) in the conversation's language.
         """
-        return meetings.speak(_caller(ctx, meetings), text)
+        return sessions.speak(_caller(ctx, sessions), text)
 
     @server.tool()
     def get_transcript(ctx: Context[Any, Any], start: int = 0, limit: int = 40) -> str:
@@ -60,7 +60,7 @@ def build_mcp(meetings: MeetingManager) -> MCPServer:
                 the most recent ones.
             limit: Maximum number of utterances to return (at most 200).
         """
-        log = _caller(ctx, meetings).log
+        log = _caller(ctx, sessions).log
         limit = max(1, min(limit, TRANSCRIPT_PAGE))
         entries = log.since(start - 1)[:limit] if start > 0 else log.recent(limit)
         if not entries:
@@ -77,29 +77,29 @@ def build_mcp(meetings: MeetingManager) -> MCPServer:
         Args:
             files: Paths of the records you wrote (empty if none).
         """
-        meeting = _caller(ctx, meetings)
-        return meetings.finish_session(meeting, files)
+        session = _caller(ctx, sessions)
+        return sessions.finish_session(session, files)
 
     return server
 
 
 class TokenGate:
-    """ASGI middleware rejecting MCP requests whose secret matches no meeting.
+    """ASGI middleware rejecting MCP requests whose secret matches no session.
 
     Args:
         app: The MCP ASGI app.
-        meetings: Meeting manager used to check secrets.
+        sessions: Session manager used to check secrets.
     """
 
-    def __init__(self, app: ASGIApp, meetings: MeetingManager) -> None:
+    def __init__(self, app: ASGIApp, sessions: SessionManager) -> None:
         self._app = app
-        self._meetings = meetings
+        self._sessions = sessions
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "http":
             query = parse_qs(scope.get("query_string", b"").decode())
             token = (query.get("token") or [""])[0]
-            if self._meetings.by_token(token) is None:
+            if self._sessions.by_token(token) is None:
                 await send({"type": "http.response.start", "status": 401, "headers": []})
                 await send({"type": "http.response.body", "body": b"unauthorized"})
                 return

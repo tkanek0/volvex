@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { Connection } from "./api";
 import type { Terminals } from "./terminals";
-import type { MeetingInfo } from "./types";
+import type { SessionInfo } from "./types";
 
 type Props = {
-  meetings: MeetingInfo[];
+  sessions: SessionInfo[];
   viewId: string | null;
   terminals: Terminals;
   connection: Connection;
@@ -16,7 +16,7 @@ type Props = {
 
 /** Center pane: the viewed session's agent terminal, its state, and controls to end it. */
 export const TerminalPane = ({
-  meetings,
+  sessions,
   viewId,
   terminals,
   connection,
@@ -24,7 +24,7 @@ export const TerminalPane = ({
   stopTitle,
   onStopSpeech,
 }: Props) => {
-  const viewed = meetings.find((m) => m.id === viewId) ?? null;
+  const viewed = sessions.find((m) => m.id === viewId) ?? null;
   const [confirmEnd, setConfirmEnd] = useState(false);
 
   return (
@@ -77,14 +77,14 @@ export const TerminalPane = ({
             </button>
           )}
           {viewed.state === "ended" && (
-            <button onClick={() => connection.send({ type: "remove_meeting", id: viewed.id })}>
+            <button onClick={() => connection.send({ type: "remove_session", id: viewed.id })}>
               Remove from list
             </button>
           )}
         </header>
       )}
       <div className="terminal-stack">
-        {meetings.map((m) => (
+        {sessions.map((m) => (
           <TerminalHost
             key={m.id}
             id={m.id}
@@ -97,7 +97,7 @@ export const TerminalPane = ({
           <EndDialog
             agentRunning={viewed.agentState === "running"}
             onEnd={(wrapUp) => {
-              connection.send({ type: "end_meeting", wrapUp });
+              connection.send({ type: "end_session", wrapUp });
               setConfirmEnd(false);
             }}
             onClose={() => setConfirmEnd(false)}

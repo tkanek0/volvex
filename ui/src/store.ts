@@ -5,7 +5,7 @@ import type {
   Devices,
   Keys,
   ListenStatus,
-  MeetingInfo,
+  SessionInfo,
   NoticeLevel,
   ServerEvent,
   Utterance,
@@ -21,10 +21,10 @@ export type State = {
   keys: Keys;
   agents: AgentPreset[];
   configPath: string;
-  meetings: MeetingInfo[];
-  /** The live (or ending) meeting. */
+  sessions: SessionInfo[];
+  /** The live (or ending) session. */
   currentId: string | null;
-  /** Meeting shown in the main area. */
+  /** Session shown in the main area. */
   viewId: string | null;
   listen: ListenStatus;
   voice: VoiceState | null;
@@ -46,7 +46,7 @@ export const initialState: State = {
   keys: { send: "", stop: "" },
   agents: [],
   configPath: "",
-  meetings: [],
+  sessions: [],
   currentId: null,
   viewId: null,
   listen: "off",
@@ -60,10 +60,10 @@ const MAX_UTTERANCES = 5000;
 const MAX_NOTICES = 5;
 let noticeId = 0;
 
-const upsert = (meetings: MeetingInfo[], meeting: MeetingInfo): MeetingInfo[] =>
-  meetings.some((m) => m.id === meeting.id)
-    ? meetings.map((m) => (m.id === meeting.id ? meeting : m))
-    : [...meetings, meeting];
+const upsert = (sessions: SessionInfo[], session: SessionInfo): SessionInfo[] =>
+  sessions.some((m) => m.id === session.id)
+    ? sessions.map((m) => (m.id === session.id ? session : m))
+    : [...sessions, session];
 
 const applyEvent = (state: State, event: ServerEvent): State => {
   switch (event.type) {
@@ -75,9 +75,9 @@ const applyEvent = (state: State, event: ServerEvent): State => {
         keys: event.keys,
         agents: event.agents,
         configPath: event.configPath,
-        meetings: event.meetings,
+        sessions: event.sessions,
         currentId: event.currentId,
-        viewId: state.viewId ?? event.currentId ?? event.meetings.at(-1)?.id ?? null,
+        viewId: state.viewId ?? event.currentId ?? event.sessions.at(-1)?.id ?? null,
         listen: event.listen,
         voice: event.voice,
         transcripts: event.transcripts,
@@ -86,22 +86,22 @@ const applyEvent = (state: State, event: ServerEvent): State => {
       const list = [...(state.transcripts[event.id] ?? []), event.utterance].slice(-MAX_UTTERANCES);
       return { ...state, transcripts: { ...state.transcripts, [event.id]: list } };
     }
-    case "meeting": {
-      const isNew = !state.meetings.some((m) => m.id === event.meeting.id);
+    case "session": {
+      const isNew = !state.sessions.some((m) => m.id === event.session.id);
       return {
         ...state,
-        meetings: upsert(state.meetings, event.meeting),
-        viewId: isNew ? event.meeting.id : state.viewId,
+        sessions: upsert(state.sessions, event.session),
+        viewId: isNew ? event.session.id : state.viewId,
       };
     }
-    case "meeting_removed": {
-      const meetings = state.meetings.filter((m) => m.id !== event.id);
+    case "session_removed": {
+      const sessions = state.sessions.filter((m) => m.id !== event.id);
       const { [event.id]: _removed, ...transcripts } = state.transcripts;
       return {
         ...state,
-        meetings,
+        sessions,
         transcripts,
-        viewId: state.viewId === event.id ? (meetings.at(-1)?.id ?? null) : state.viewId,
+        viewId: state.viewId === event.id ? (sessions.at(-1)?.id ?? null) : state.viewId,
       };
     }
     case "current":

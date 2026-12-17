@@ -1,4 +1,4 @@
-"""Sessions (called meetings in the code): one recorded conversation with one agent attached.
+"""Sessions: one recorded conversation with one agent attached.
 
 A session owns a record folder in ~/.volvex/sessions (its transcript) and an agent process
 running in the working directory the user chose. Volvex does not interpret the conversation
@@ -25,10 +25,10 @@ from typing import Any, Literal
 from volvex.config import HOME_DIR, AgentPreset, Config, expand, remember_dir, save_section
 from volvex.session.agent import AgentProcess
 from volvex.session.agents import extra_args
-from volvex.transcript import LoggedUtterance, MeetingLog, Utterance
+from volvex.transcript import LoggedUtterance, SessionLog, Utterance
 
 Event = dict[str, Any]
-MeetingState = Literal["live", "ending", "ended"]
+SessionState = Literal["live", "ending", "ended"]
 WrapState = Literal["none", "wrapping", "done", "skipped", "unfinished"]
 RequestKind = Literal["addressed", "talk", "periodic", "wrap_up"]
 Channel = Callable[[Event], None]
@@ -114,7 +114,7 @@ class _Request:
 
 
 @dataclass
-class Meeting:
+class Session:
     """One session and its agent.
 
     Attributes:
@@ -131,11 +131,11 @@ class Meeting:
     workdir: Path
     dir: Path
     preset: AgentPreset
-    log: MeetingLog
+    log: SessionLog
     token: str = field(default_factory=lambda: secrets.token_urlsafe(24))
     started_at: float = field(default_factory=time.time)
     ended_at: float | None = None
-    state: MeetingState = "live"
+    state: SessionState = "live"
     wrap: WrapState = "none"
     saved: list[str] = field(default_factory=list)
     """Files the agent reported writing at the wrap-up."""
@@ -196,8 +196,8 @@ def _folder_name(title: str, started_at: float) -> str:
     return f"{datetime.fromtimestamp(started_at):%Y-%m-%d-%H%M}-{'-'.join(safe.split())}"
 
 
-class MeetingManager:
-    """Runs meetings; at most one is live (or ending) at a time.
+class SessionManager:
+    """Runs sessions; at most one is live (or ending) at a time.
 
     Args:
         config: Settings.
@@ -207,7 +207,7 @@ class MeetingManager:
     def __init__(self, config: Config, emit: Any) -> None:
         self._config = config
         self._emit = emit
-        self._meetings: dict[str, Meeting] = {}
+        self._sessions: dict[str, Session] = {}
         self._lock = threading.RLock()
         self.current_id: str | None = None
         self.base_url = ""
@@ -217,33 +217,33 @@ class MeetingManager:
         self.quiet_since: Callable[[], float | None] = lambda: 0.0
         """When speech was last heard, None while someone speaks; set by the core."""
         self._closed = threading.Event()
-        threading.Thread(target=self._tick_loop, name="meeting-ticker", daemon=True).start()
+        threading.Thread(target=self._tick_loop, name="session-ticker", daemon=True).start()
 
     # ---- queries -----------------------------------------------------------------------
 
     @property
-    def current(self) -> Meeting | None:
-        """The live (or ending) meeting."""
-        return self._meetings.get(self.current_id or "")
+    def current(self) -> Session | None:
+        """The live (or ending) session."""
+        return self._sessions.get(self.current_id or "")
 
-    def get(self, meeting_id: str) -> Meeting | None:
-        """Look up a meeting by id."""
-        return self._meetings.get(meeting_id)
+    def get(self, session_id: str) -> Session | None:
+        """Look up a session by id."""
+        return self._sessions.get(session_id)
 
-    def meetings(self) -> list[Meeting]:
-        """All meetings in start order."""
-        return sorted(self._meetings.values(), key=lambda m: m.started_at)
+    def sessions(self) -> list[Session]:
+        """All sessions in start order."""
+        return sorted(self._sessions.values(), key=lambda m: m.started_at)
 
-    def by_token(self, token: str) -> Meeting | None:
-        """Look up a meeting by its MCP secret (constant-time comparison)."""
-        for meeting in list(self._meetings.values()):
-            if secrets.compare_digest(meeting.token, token):
-                return meeting
+    def by_token(self, token: str) -> Session | None:
+        """Look up a session by its MCP secret (constant-time comparison)."""
+        for session in list(self._sessions.values()):
+            if secrets.compare_digest(session.token, token):
+                return session
         return None
 
     # ---- lifecycle ---------------------------------------------------------------------
 
-    def start(self, title: str, workdir: str, agent_name: str, cols: int, rows: int) -> Meeting:
+    def start(self, title: str, workdir: str, agent_name: str, cols: int, rows: int) -> Session:
         """Create the record folder and launch the agent in the working directory.
 
         Args:
@@ -254,7 +254,7 @@ class MeetingManager:
             rows: Initial terminal height.
 
         Returns:
-            The new meeting.
+            The new session.
 
         Raises:
             RuntimeError: If a session is already running, the working directory does not
@@ -275,13 +275,13 @@ class MeetingManager:
             while folder.exists():
                 folder, n = base.with_name(f"{base.name}-{n}"), n + 1
             folder.mkdir(parents=True)
-            log = MeetingLog(
+            log = SessionLog(
                 folder / "transcript.jsonl",
                 folder / "transcript.md",
                 title=title or "Session",
                 started_at=started_at,
             )
-            meeting = Meeting(
+            session = Session(
                 id=uuid.uuid4().hex[:8],
                 title=title or "Session",
                 workdir=workdir_path,
@@ -290,35 +290,35 @@ class MeetingManager:
                 log=log,
                 started_at=started_at,
             )
-            log.subscribe(lambda entry: self._on_entry(meeting, entry))
-            self._meetings[meeting.id] = meeting
-            self.current_id = meeting.id
+            log.subscribe(lambda entry: self._on_entry(session, entry))
+            self._sessions[session.id] = session
+            self.current_id = session.id
         remember_dir(self._config, str(workdir_path))
-        instructions = _INSTRUCTIONS.format(title=meeting.title)
+        instructions = _INSTRUCTIONS.format(title=session.title)
         argv = [
             *preset.command,
             *extra_args(
                 preset.kind,
-                f"{self.base_url}/mcp/?token={meeting.token}",
-                f"{self.base_url}/channel?token={meeting.token}",
-                meeting.run_dir,
+                f"{self.base_url}/mcp/?token={session.token}",
+                f"{self.base_url}/channel?token={session.token}",
+                session.run_dir,
                 instructions,
             ),
         ]
         try:
-            meeting.agent = AgentProcess(
+            session.agent = AgentProcess(
                 preset,
                 argv,
                 cwd=workdir_path,
                 cols=cols,
                 rows=rows,
-                on_output=lambda data: self._emit({"type": "term", "id": meeting.id, "data": data}),
-                on_exit=lambda: self._on_agent_exit(meeting),
+                on_output=lambda data: self._emit({"type": "term", "id": session.id, "data": data}),
+                on_exit=lambda: self._on_agent_exit(session),
             )
         except Exception as exc:  # noqa: BLE001 - keep recording without an agent
             self._notice("error", f"Could not start the agent '{preset.name}': {exc}")
-        self._update(meeting)
-        return meeting
+        self._update(session)
+        return session
 
     def end(self, wrap_up: bool) -> None:
         """End the current session. Call after the last utterances were transcribed.
@@ -327,92 +327,92 @@ class MeetingManager:
             wrap_up: Ask the agent to wrap up with the user; it closes the session with
                 ``finish_session``. Otherwise the agent exits now.
         """
-        meeting = self.current
-        if meeting is None or meeting.state == "ended":
+        session = self.current
+        if session is None or session.state == "ended":
             return
-        meeting.state = "ending"
-        if wrap_up and meeting.agent is not None and meeting.agent.state == "running":
-            meeting.wrap = "wrapping"
+        session.state = "ending"
+        if wrap_up and session.agent is not None and session.agent.state == "running":
+            session.wrap = "wrapping"
             with self._lock:
-                meeting.pending.append(_Request("wrap_up"))
+                session.pending.append(_Request("wrap_up"))
         else:
-            meeting.wrap = "skipped"
-            self._stop_agent(meeting)
-        self._update(meeting)
+            session.wrap = "skipped"
+            self._stop_agent(session)
+        self._update(session)
 
-    def finish_session(self, meeting: Meeting, files: list[str]) -> str:
+    def finish_session(self, session: Session, files: list[str]) -> str:
         """Handle the ``finish_session`` tool call: the agent finished the wrap-up.
 
         Args:
-            meeting: Calling session.
+            session: Calling session.
             files: Files the agent wrote.
 
         Returns:
             Tool result for the agent.
         """
-        if meeting.wrap != "wrapping":
+        if session.wrap != "wrapping":
             return (
                 "Not finished: Volvex has not asked you to wrap up. Call this only after the "
                 "session ended and the user agreed on the records."
             )
-        meeting.saved = [f for f in (str(f).strip() for f in files) if f]
-        meeting.wrap = "done"
-        self._update(meeting)
+        session.saved = [f for f in (str(f).strip() for f in files) if f]
+        session.wrap = "done"
+        self._update(session)
         return "Volvex closes the session and this agent once your reply is done."
 
     def mark_ending(self) -> None:
-        """Show the current meeting as ending while the last utterances are transcribed."""
-        meeting = self.current
-        if meeting is not None:
-            meeting.state = "ending"
-            self._update(meeting)
+        """Show the current session as ending while the last utterances are transcribed."""
+        session = self.current
+        if session is not None:
+            session.state = "ending"
+            self._update(session)
 
-    def finish_now(self, meeting_id: str) -> None:
-        """Stop waiting for the agent and close the meeting.
+    def finish_now(self, session_id: str) -> None:
+        """Stop waiting for the agent and close the session.
 
         Args:
-            meeting_id: Meeting to close.
+            session_id: Session to close.
         """
-        meeting = self._meetings.get(meeting_id)
-        if meeting is None or meeting.state == "ended":
+        session = self._sessions.get(session_id)
+        if session is None or session.state == "ended":
             return
-        if meeting.agent is not None:
-            meeting.agent.terminate()
-        if meeting.wrap == "wrapping":
-            meeting.wrap = "unfinished"
-        self._finalize(meeting)
+        if session.agent is not None:
+            session.agent.terminate()
+        if session.wrap == "wrapping":
+            session.wrap = "unfinished"
+        self._finalize(session)
 
-    def remove(self, meeting_id: str) -> None:
-        """Forget an ended meeting (its record folder stays).
+    def remove(self, session_id: str) -> None:
+        """Forget an ended session (its record folder stays).
 
         Args:
-            meeting_id: Meeting to remove.
+            session_id: Session to remove.
         """
         with self._lock:
-            meeting = self._meetings.get(meeting_id)
-            if meeting is None or meeting.state != "ended":
+            session = self._sessions.get(session_id)
+            if session is None or session.state != "ended":
                 return
-            del self._meetings[meeting_id]
-        self._emit({"type": "meeting_removed", "id": meeting_id})
+            del self._sessions[session_id]
+        self._emit({"type": "session_removed", "id": session_id})
 
     def shutdown(self) -> None:
         """Close every session without a wrap-up."""
         self._closed.set()
-        for meeting in list(self._meetings.values()):
-            if meeting.state != "ended":
-                self.finish_now(meeting.id)
+        for session in list(self._sessions.values()):
+            if session.state != "ended":
+                self.finish_now(session.id)
 
-    # ---- meeting bridge ----------------------------------------------------------------
+    # ---- session bridge ----------------------------------------------------------------
 
     def on_utterance(self, utterance: Utterance) -> None:
-        """Record a transcribed utterance in the current meeting.
+        """Record a transcribed utterance in the current session.
 
         Args:
             utterance: Utterance from the listener.
         """
-        meeting = self.current
-        if meeting is not None:
-            meeting.log.append(utterance)
+        session = self.current
+        if session is not None:
+            session.log.append(utterance)
 
     def set_talk(self, mode: str) -> None:
         """Change when the agent may talk (``off``, ``auto`` or ``always``) and persist it.
@@ -428,10 +428,10 @@ class MeetingManager:
         if mode == "off":
             self._stop_voice()
         self._emit({"type": "behavior", "behavior": asdict(behavior)})
-        meeting = self.current
-        if meeting is not None:
-            meeting.talk_until = 0.0
-            self._refresh_talking(meeting)
+        session = self.current
+        if session is not None:
+            session.talk_until = 0.0
+            self._refresh_talking(session)
 
     def set_behavior(self, values: dict[str, Any]) -> None:
         """Change and persist delivery settings (talk mode, sending triggers, pause).
@@ -460,19 +460,19 @@ class MeetingManager:
         self._emit({"type": "behavior", "behavior": asdict(behavior)})
 
     def attach_channel(
-        self, meeting: Meeting, channel: Channel | None, only_if: Channel | None = None
+        self, session: Session, channel: Channel | None, only_if: Channel | None = None
     ) -> None:
         """Connect or disconnect the agent's channel (its bridge's stream).
 
         Args:
-            meeting: Meeting whose agent connected.
+            session: Session whose agent connected.
             channel: Pushes messages to the agent, or None when the stream closed.
             only_if: Disconnect only if this is still the connected channel.
         """
-        if only_if is not None and meeting.channel is not only_if:
+        if only_if is not None and session.channel is not only_if:
             return
-        meeting.channel = channel
-        self._update(meeting)
+        session.channel = channel
+        self._update(session)
 
     def send_now(self) -> str:
         """Enter Talk and send the latest utterances now, without waiting for a pause.
@@ -480,21 +480,21 @@ class MeetingManager:
         Returns:
             A short status for the UI.
         """
-        meeting = self.current
-        if meeting is None or meeting.state != "live":
+        session = self.current
+        if session is None or session.state != "live":
             return "No live session."
-        if meeting.agent is None or meeting.agent.state != "running":
+        if session.agent is None or session.agent.state != "running":
             return "The session's agent is not running."
-        self._enter_talk(meeting)
-        meeting.send_now = True
-        self._request(meeting, "talk")
-        return "Sent to the agent." if meeting.channel else "Sent as soon as the agent is idle."
+        self._enter_talk(session)
+        session.send_now = True
+        self._request(session, "talk")
+        return "Sent to the agent." if session.channel else "Sent as soon as the agent is idle."
 
-    def speak(self, meeting: Meeting, text: str) -> str:
-        """Handle the ``speak`` tool call of a meeting's agent.
+    def speak(self, session: Session, text: str) -> str:
+        """Handle the ``speak`` tool call of a session's agent.
 
         Args:
-            meeting: Calling meeting.
+            session: Calling session.
             text: What to say.
 
         Returns:
@@ -503,7 +503,7 @@ class MeetingManager:
         text = text.strip()
         if not text:
             return "Nothing to say: text was empty."
-        if meeting.state != "live" or meeting.id != self.current_id:
+        if session.state != "live" or session.id != self.current_id:
             return "Not spoken: the session is over."
         if self._config.behavior.talk == "off":
             return (
@@ -512,7 +512,7 @@ class MeetingManager:
             )
         error = self.voice.say(text) if self.voice is not None else "speech output is off"
         now = time.time()
-        meeting.log.append(Utterance("ai", text, now, now, now, 0.0))
+        session.log.append(Utterance("ai", text, now, now, now, 0.0))
         if error:
             return (
                 f"Recorded in the transcript, but not heard: {error}. Tell the user in a "
@@ -520,82 +520,82 @@ class MeetingManager:
             )
         return "Speaking now."
 
-    def _on_entry(self, meeting: Meeting, entry: LoggedUtterance) -> None:
-        self._emit({"type": "utterance", "id": meeting.id, "utterance": entry.to_dict()})
+    def _on_entry(self, session: Session, entry: LoggedUtterance) -> None:
+        self._emit({"type": "utterance", "id": session.id, "utterance": entry.to_dict()})
         utterance = entry.utterance
-        if utterance.speaker == "ai" or meeting.state != "live":
+        if utterance.speaker == "ai" or session.state != "live":
             return
-        if self._talk_active(meeting, time.time()):
-            self._request(meeting, "talk")
+        if self._talk_active(session, time.time()):
+            self._request(session, "talk")
             return
         behavior = self._config.behavior
         if behavior.keyword and _mentions(utterance.text, behavior.keywords):
-            self._enter_talk(meeting)
-            self._request(meeting, "addressed")
+            self._enter_talk(session)
+            self._request(session, "addressed")
 
     # ---- talk --------------------------------------------------------------------------
 
-    def _talk_active(self, meeting: Meeting, now: float) -> bool:
+    def _talk_active(self, session: Session, now: float) -> bool:
         mode = self._config.behavior.talk
-        return mode == "always" or (mode == "auto" and now < meeting.talk_until)
+        return mode == "always" or (mode == "auto" and now < session.talk_until)
 
-    def _enter_talk(self, meeting: Meeting) -> None:
+    def _enter_talk(self, session: Session) -> None:
         if self._config.behavior.talk == "auto":
-            meeting.talk_until = time.time() + self._config.behavior.listen_after
-            self._refresh_talking(meeting)
+            session.talk_until = time.time() + self._config.behavior.listen_after
+            self._refresh_talking(session)
 
-    def _refresh_talking(self, meeting: Meeting) -> None:
+    def _refresh_talking(self, session: Session) -> None:
         now = time.time()
         if self.voice is not None and self.voice.is_active(now):
             # Speaking is Talk, which lasts until listen_after seconds after the voice stops.
-            meeting.talk_until = max(meeting.talk_until, now + self._config.behavior.listen_after)
-        talking = meeting.state == "live" and self._talk_active(meeting, now)
-        if talking != meeting.talking:
-            meeting.talking = talking
-            self._update(meeting)
+            session.talk_until = max(session.talk_until, now + self._config.behavior.listen_after)
+        talking = session.state == "live" and self._talk_active(session, now)
+        if talking != session.talking:
+            session.talking = talking
+            self._update(session)
 
     # ---- delivery and endings ----------------------------------------------------------
 
     def _tick_loop(self) -> None:
         while not self._closed.wait(0.5):
-            for meeting in list(self._meetings.values()):
+            for session in list(self._sessions.values()):
                 try:
-                    self._tick(meeting)
-                except Exception:  # noqa: BLE001 - keep serving the other meetings
+                    self._tick(session)
+                except Exception:  # noqa: BLE001 - keep serving the other sessions
                     self._notice("error", traceback.format_exc())
 
-    def _tick(self, meeting: Meeting) -> None:
-        agent = meeting.agent
-        if meeting.state == "ended" or agent is None:
+    def _tick(self, session: Session) -> None:
+        agent = session.agent
+        if session.state == "ended" or agent is None:
             return
-        if meeting.exit_requested_at is not None:
-            if time.time() - meeting.exit_requested_at > _EXIT_GRACE:
+        if session.exit_requested_at is not None:
+            if time.time() - session.exit_requested_at > _EXIT_GRACE:
                 agent.terminate()
             return
-        self._refresh_talking(meeting)
+        self._refresh_talking(session)
         behavior = self._config.behavior
         if (
             behavior.periodic
-            and meeting.state == "live"
-            and not meeting.pending
-            and meeting.log.last_seq > meeting.delivered_seq
-            and time.time() - meeting.delivered_at >= behavior.periodic_seconds
+            and session.state == "live"
+            and not session.pending
+            and session.log.last_seq > session.delivered_seq
+            and time.time() - session.delivered_at >= behavior.periodic_seconds
         ):
-            self._request(meeting, "periodic")
+            self._request(session, "periodic")
         idle = agent.idle()
         if (
-            meeting.pending
-            and self._paused(meeting)
-            and (meeting.channel is not None or (idle and agent.ready_for_input()))
+            session.pending
+            and self._paused(session)
+            and (session.channel is not None or (idle and agent.ready_for_input()))
         ):
-            self._deliver(meeting)
+            self._deliver(session)
             return
-        if meeting.state == "ending" and meeting.wrap == "done" and not meeting.pending and idle:
-            self._stop_agent(meeting)
+        if session.state == "ending" and session.wrap == "done" and not session.pending and idle:
+            self._stop_agent(session)
 
-    def _paused(self, meeting: Meeting) -> bool:
+    def _paused(self, session: Session) -> bool:
         """Whether pending requests may go: Send, the end, or nobody spoke for a while."""
-        if meeting.send_now or meeting.state != "live":
+        if session.send_now or session.state != "live":
             return True
         quiet_since = self.quiet_since()
         return (
@@ -603,49 +603,49 @@ class MeetingManager:
             and time.time() - quiet_since >= self._config.behavior.pause_seconds
         )
 
-    def _request(self, meeting: Meeting, kind: RequestKind) -> None:
-        if meeting.agent is None or meeting.agent.state != "running":
+    def _request(self, session: Session, kind: RequestKind) -> None:
+        if session.agent is None or session.agent.state != "running":
             return
         with self._lock:
-            if all(r.kind != kind for r in meeting.pending):
-                meeting.pending.append(_Request(kind))
-        self._update(meeting)
+            if all(r.kind != kind for r in session.pending):
+                session.pending.append(_Request(kind))
+        self._update(session)
 
-    def _deliver(self, meeting: Meeting) -> None:
-        assert meeting.agent is not None
+    def _deliver(self, session: Session) -> None:
+        assert session.agent is not None
         with self._lock:
-            requests, meeting.pending = meeting.pending, []
-        entries = meeting.log.since(meeting.delivered_seq)
-        message = self._compose(meeting, entries, requests)
-        if meeting.channel is not None:
-            meeting.channel(
+            requests, session.pending = session.pending, []
+        entries = session.log.since(session.delivered_seq)
+        message = self._compose(session, entries, requests)
+        if session.channel is not None:
+            session.channel(
                 {"content": message, "meta": {"kinds": ",".join(r.kind for r in requests)}}
             )
             sent = True
         else:
-            sent = meeting.agent.submit(message, _MESSAGE_HEADER)
+            sent = session.agent.submit(message, _MESSAGE_HEADER)
         if sent:
-            meeting.send_now = False
+            session.send_now = False
             if entries:
-                meeting.delivered_seq = entries[-1].seq
-            meeting.delivered_at = time.time()
+                session.delivered_seq = entries[-1].seq
+            session.delivered_at = time.time()
         else:
             with self._lock:
-                meeting.pending = requests + meeting.pending
+                session.pending = requests + session.pending
             self._notice(
                 "error",
                 "A dialog appeared while sending to the agent; the message was pasted but "
                 "not submitted. Check the agent's terminal.",
             )
-        self._update(meeting)
+        self._update(session)
 
     def _compose(
-        self, meeting: Meeting, entries: list[LoggedUtterance], requests: list[_Request]
+        self, session: Session, entries: list[LoggedUtterance], requests: list[_Request]
     ) -> str:
         lines = [_MESSAGE_HEADER]
         reasons = [
             "the user pressed Send now"
-            if r.kind == "talk" and meeting.send_now
+            if r.kind == "talk" and session.send_now
             else _REASON[r.kind]
             for r in requests
             if r.kind != "wrap_up"
@@ -653,7 +653,7 @@ class MeetingManager:
         if reasons:
             mode = self._config.behavior.talk
             lines.append(
-                f"State: {_STATE.get((mode, meeting.talking), _STATE[(mode, mode == 'always')])}."
+                f"State: {_STATE.get((mode, session.talking), _STATE[(mode, mode == 'always')])}."
             )
             lines.append(f"Sent because: {'; '.join(dict.fromkeys(reasons))}.")
         if not entries:
@@ -673,54 +673,54 @@ class MeetingManager:
             lines.append("")
             lines.append(
                 "The session has ended. "
-                + self._config.wrap_up_instructions.format(title=meeting.title)
+                + self._config.wrap_up_instructions.format(title=session.title)
             )
         return "\n".join(lines)
 
-    def _stop_agent(self, meeting: Meeting) -> None:
-        agent = meeting.agent
+    def _stop_agent(self, session: Session) -> None:
+        agent = session.agent
         if agent is None or agent.state != "running":
-            self._finalize(meeting)
+            self._finalize(session)
             return
-        meeting.exit_requested_at = time.time()
+        session.exit_requested_at = time.time()
         if agent.ready_for_input():
             threading.Thread(target=agent.request_exit, daemon=True).start()
         else:
             agent.terminate()
 
-    def _on_agent_exit(self, meeting: Meeting) -> None:
-        if meeting.state == "live":
-            meeting.pending.clear()
-            self._notice("info", f"The agent of '{meeting.title}' exited; recording continues.")
-            self._update(meeting)
+    def _on_agent_exit(self, session: Session) -> None:
+        if session.state == "live":
+            session.pending.clear()
+            self._notice("info", f"The agent of '{session.title}' exited; recording continues.")
+            self._update(session)
             return
-        if meeting.wrap == "wrapping":
-            meeting.wrap = "unfinished"
-        self._finalize(meeting)
+        if session.wrap == "wrapping":
+            session.wrap = "unfinished"
+        self._finalize(session)
 
     def _stop_voice(self) -> None:
         if self.voice is not None:
             self.voice.stop()
 
-    def _finalize(self, meeting: Meeting) -> None:
+    def _finalize(self, session: Session) -> None:
         self._stop_voice()
         with self._lock:
-            if meeting.state == "ended":
+            if session.state == "ended":
                 return
-            meeting.state = "ended"
-            meeting.ended_at = time.time()
-            meeting.pending.clear()
-            if self.current_id == meeting.id:
+            session.state = "ended"
+            session.ended_at = time.time()
+            session.pending.clear()
+            if self.current_id == session.id:
                 self.current_id = None
-        meeting.log.close()
-        shutil.rmtree(meeting.run_dir, ignore_errors=True)  # holds the MCP secret
-        self._update(meeting)
+        session.log.close()
+        shutil.rmtree(session.run_dir, ignore_errors=True)  # holds the MCP secret
+        self._update(session)
         self._emit({"type": "current", "id": self.current_id})
 
     # ---- helpers -----------------------------------------------------------------------
 
-    def _update(self, meeting: Meeting) -> None:
-        self._emit({"type": "meeting", "meeting": meeting.info()})
+    def _update(self, session: Session) -> None:
+        self._emit({"type": "session", "session": session.info()})
         self._emit({"type": "current", "id": self.current_id})
 
     def _notice(self, level: str, text: str) -> None:

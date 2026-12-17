@@ -10,7 +10,7 @@ flowchart LR
     SPK[スピーカー<br/>ループバック] --> L
     MIC[マイク] --> L
     subgraph Volvex["volvex app（Python プロセス）"]
-      L[リスナー<br/>取り込み→VAD→文字起こし] --> MM[ミーティングマネージャー]
+      L[リスナー<br/>取り込み→VAD→文字起こし] --> MM[セッションマネージャー]
       MM --> LOG[(transcript.md / .jsonl)]
       MM -->|チャネル / PTY 注入| AG
       MCP[MCP サーバー<br/>speak / get_transcript / finish_session] --> MM
@@ -29,7 +29,7 @@ flowchart LR
   CABLE --> APP[会議アプリのマイク]
 ```
 
-- **コア（`Volvex`，`core.py`）**：設定・リスナー・ミーティングマネージャー・音声出力をまとめる．UI の通信方式を知らず，変更は `emit` でイベントとして通知し，操作はメソッド呼び出しで受ける．
+- **コア（`Volvex`，`core.py`）**：設定・リスナー・セッションマネージャー・音声出力をまとめる．UI の通信方式を知らず，変更は `emit` でイベントとして通知し，操作はメソッド呼び出しで受ける．
 - **サーバー（`server.py`）**：127.0.0.1 だけで待ち受ける Starlette アプリ．UI 用の WebSocket（`/ws`），UI の静的ファイル，エージェント用の MCP（`/mcp/`），チャネルの中継へのストリーム（`/channel`）を提供する．
 - **UI（`ui/`）**：React + xterm.js．`volvex app` は pywebview のウィンドウで開く（`--browser` で既定のブラウザ）．通常はビルド済みの `ui/dist` を Python サーバーが配信する．`--dev` では Python が Vite の開発サーバーを子プロセスとして起動し（npm を介さず node で直接起動する．`node` が Volta などのシムだと Vite はその子プロセスになるので，終了時はプロセスツリーごと止める．標準入力は渡さない：端末を渡すと Vite がショートカットのために端末を raw モードにし，強制終了では戻せず，起動元の端末が入力を表示しなくなる），ウィンドウはそちらを開く．Vite は `VOLVEX_BACKEND` で受け取った Python サーバーへ `/ws` を中継するので，UI だけがホットリロードされ，会議やエージェントはそのまま続く．Python 側は再読み込みしない（エージェントの PTY，聞き取り，モデルがプロセス内にあり，再起動すると会議が終わるため）．
 
@@ -50,9 +50,9 @@ flowchart LR
 - エージェントの声がヘッドホンからループバックに戻ってくるため，音声出力中は `others` の音を無音に置き換える（`mute`）．
 - 設定変更は聞き取りを止めずに反映する．言語とモードは次の発話から，デバイスと区切りの無音長は取り込みだけを差し替える（`replace_sources`）．
 
-## 会議：ミーティングマネージャー（`meeting.py`）
+## セッション：セッションマネージャー（`sessions.py`）
 
-- 単位はセッション（コードでは meeting）．会議にも，ユーザーとエージェントの 1 対 1 の作業にも使う．同時に動くのは 1 つ．
+- 単位はセッション．会議にも，ユーザーとエージェントの 1 対 1 の作業にも使う．同時に動くのは 1 つ．
 - 文字起こしは Volvex の記録フォルダ `~/.volvex/sessions/<YYYY-MM-DD-HHMM>-<title>/` に，`transcript.md`（人が読む）と `transcript.jsonl` として発話ごとに追記する．作業ディレクトリには何も作らない．
 - エージェントはユーザーが選んだ **作業ディレクトリ** で起動する．開発ならリポジトリ，会議なら記録を置くフォルダ．既定値を持たないのは，エージェントがそこで動き，そこのルールに従うので，暗黙に決めると意図しない場所で作業させてしまうため．候補は最近使ったフォルダと，Claude Code（`~/.claude.json` の `hasTrustDialogAccepted`）/ Codex（`trust_level = "trusted"`）で信頼済みのフォルダ（`workdirs.py`）．
 - エージェントは文字起こしを `get_transcript` で読む（番号でページ送りできる）．作業ディレクトリの外のファイルを読ませないので，読むたびの許可確認が要らない．
@@ -120,7 +120,7 @@ New utterances since your last update:
 
 ```mermaid
 flowchart LR
-  MM[ミーティングマネージャー] -->|チャネル接続済み| S["/channel ストリーム<br/>NDJSON"]
+  MM[セッションマネージャー] -->|チャネル接続済み| S["/channel ストリーム<br/>NDJSON"]
   S --> B["volvex.channel<br/>stdio MCP サーバー"] -->|notifications/claude/channel| C[Claude]
   MM -->|それ以外| P[PTY 注入<br/>アイドル・入力欄が空のとき] --> A[Claude / Codex]
 ```

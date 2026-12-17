@@ -18,7 +18,7 @@ const LEVELS_MS = 100;
 /** Size of the drawing; it is scaled down to fit a narrower pane. */
 const W = 580;
 const H = 370;
-const NO_LEVELS: Levels = { mic: null, output: null, monitor: null, meeting: null, underruns: 0, drops: 0 };
+const NO_LEVELS: Levels = { mic: null, output: null, monitor: null, others: null, underruns: 0, drops: 0 };
 
 type Wire = "on" | "off" | "error";
 
@@ -176,7 +176,7 @@ export const AudioRoute = ({ audio, voice, voiceDraft, devices, listen, connecti
             y={28}
             title="Others' voice"
             hint="The other participants, taken from the speaker the meeting plays on (your headphones)."
-            level={levels.meeting}
+            level={levels.others}
           >
             <DeviceSelect
               value={audio.speaker}

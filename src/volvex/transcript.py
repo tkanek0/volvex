@@ -1,4 +1,4 @@
-"""Utterance logs: the in-memory meeting log and the console/JSONL writer."""
+"""Utterance logs: the in-memory session log and the console/JSONL writer."""
 
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ class Utterance:
 
 @dataclass(frozen=True)
 class LoggedUtterance:
-    """An utterance with its position in the meeting log.
+    """An utterance with its position in the session log.
 
     Attributes:
         seq: 1-based sequence number, increasing in order of arrival.
@@ -67,23 +67,23 @@ class LoggedUtterance:
         return {"seq": self.seq, **asdict(self.utterance)}
 
 
-class MeetingLog:
-    """Thread-safe in-memory log of a meeting, mirrored to JSONL and Markdown files.
+class SessionLog:
+    """Thread-safe in-memory log of a session, mirrored to JSONL and Markdown files.
 
     Speakers are ``me`` and ``others`` (from audio) and ``ai`` (what the agent said).
 
     Args:
         jsonl: JSONL file to append to, or ``None``.
         markdown: Human-readable transcript to append to, or ``None``.
-        title: Meeting title for the Markdown header.
-        started_at: Meeting start (wall clock) for the Markdown header.
+        title: Session title for the Markdown header.
+        started_at: Session start (wall clock) for the Markdown header.
     """
 
     def __init__(
         self,
         jsonl: Path | None,
         markdown: Path | None = None,
-        title: str = "Meeting",
+        title: str = "Session",
         started_at: float | None = None,
     ) -> None:
         self._lock = threading.Lock()

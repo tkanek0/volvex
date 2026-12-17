@@ -98,7 +98,7 @@ def run_app(port: int = 0, mode: str = "window", dev: bool = False) -> int:
         time.sleep(0.05)
     bound_port = server.servers[0].sockets[0].getsockname()[1]
     base = f"http://127.0.0.1:{bound_port}"
-    core.meetings.base_url = base
+    core.sessions.base_url = base
     print(f"Volvex running at {base} (settings: {config.path})", flush=True)
     dev_ui: subprocess.Popen[bytes] | None = None
 

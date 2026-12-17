@@ -1,7 +1,7 @@
 """Local HTTP server: UI files, the UI WebSocket, the MCP endpoint and the channel stream.
 
 Binds to 127.0.0.1 only. The WebSocket can type into agent terminals, so it also
-requires a per-run secret; MCP calls and the channel stream require the meeting's secret.
+requires a per-run secret; MCP calls and the channel stream require the session's secret.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from volvex.config import Config
 from volvex.core import Volvex
 from volvex.mcp_bridge import TokenGate, build_mcp
-from volvex.meeting import Event
+from volvex.sessions import Event
 
 _KEEPALIVE = 15.0
 """Seconds between blank lines on an idle channel stream (the bridge times out at 60)."""
@@ -77,8 +77,8 @@ def create_app(config: Config) -> tuple[Starlette, Volvex, str]:
     hub = Hub()
     core = Volvex(config, hub.emit)
     ui_token = secrets.token_urlsafe(24)
-    mcp = build_mcp(core.meetings)
-    mcp_app = TokenGate(mcp.streamable_http_app(streamable_http_path="/"), core.meetings)
+    mcp = build_mcp(core.sessions)
+    mcp_app = TokenGate(mcp.streamable_http_app(streamable_http_path="/"), core.sessions)
 
     @contextlib.asynccontextmanager
     async def lifespan(_: Starlette) -> AsyncIterator[None]:
@@ -94,12 +94,12 @@ def create_app(config: Config) -> tuple[Starlette, Volvex, str]:
         queue = hub.add()
         try:
             await ws.send_json(core.snapshot())
-            for meeting in core.meetings.meetings():
-                if meeting.agent is not None:
+            for session in core.sessions.sessions():
+                if session.agent is not None:
                     replay = {
                         "type": "term_replay",
-                        "id": meeting.id,
-                        "data": meeting.agent.replay(),
+                        "id": session.id,
+                        "data": session.agent.replay(),
                     }
                     await ws.send_json(replay)
             sender = asyncio.create_task(_pump(ws, queue))
@@ -115,8 +115,8 @@ def create_app(config: Config) -> tuple[Starlette, Volvex, str]:
             hub.remove(queue)
 
     async def channel(request: Request) -> Response:
-        meeting = core.meetings.by_token(request.query_params.get("token", ""))
-        if meeting is None or meeting.state == "ended":
+        session = core.sessions.by_token(request.query_params.get("token", ""))
+        if session is None or session.state == "ended":
             return Response("unauthorized", status_code=401)
         loop = asyncio.get_running_loop()
         queue: asyncio.Queue[Event] = asyncio.Queue()
@@ -125,7 +125,7 @@ def create_app(config: Config) -> tuple[Starlette, Volvex, str]:
             loop.call_soon_threadsafe(queue.put_nowait, event)
 
         async def stream() -> AsyncIterator[bytes]:
-            core.meetings.attach_channel(meeting, push)
+            core.sessions.attach_channel(session, push)
             try:
                 while True:
                     try:
@@ -135,7 +135,7 @@ def create_app(config: Config) -> tuple[Starlette, Volvex, str]:
                         continue
                     yield (json.dumps(event, ensure_ascii=False) + "\n").encode()
             finally:
-                core.meetings.attach_channel(meeting, None, only_if=push)
+                core.sessions.attach_channel(session, None, only_if=push)
 
         return StreamingResponse(stream(), media_type="application/x-ndjson")
 
@@ -169,37 +169,37 @@ async def _pump(ws: WebSocket, queue: asyncio.Queue[Event]) -> None:
 async def _handle(core: Volvex, ws: WebSocket, message: dict[str, Any]) -> None:
     """Dispatch one client request. Blocking work goes to a thread."""
     kind = message.get("type")
-    meetings = core.meetings
+    sessions = core.sessions
     if kind in ("term_input", "term_resize"):
-        meeting = meetings.get(str(message.get("id")))
-        agent = meeting.agent if meeting is not None else None
+        session = sessions.get(str(message.get("id")))
+        agent = session.agent if session is not None else None
         if agent is None:
             return
         if kind == "term_input":
             agent.user_input(str(message.get("data", "")))
         else:
             agent.resize(int(message["cols"]), int(message["rows"]))
-    elif kind == "start_meeting":
+    elif kind == "start_session":
         await asyncio.to_thread(
-            core.start_meeting,
+            core.start_session,
             str(message.get("title", "")),
             str(message.get("workdir", "")),
             str(message.get("agent", "")),
             int(message.get("cols", 120)),
             int(message.get("rows", 40)),
         )
-    elif kind == "end_meeting":
-        core.end_meeting(bool(message.get("wrapUp", True)))
+    elif kind == "end_session":
+        core.end_session(bool(message.get("wrapUp", True)))
     elif kind == "finish_now":
-        await asyncio.to_thread(meetings.finish_now, str(message.get("id")))
-    elif kind == "remove_meeting":
-        meetings.remove(str(message.get("id")))
+        await asyncio.to_thread(sessions.finish_now, str(message.get("id")))
+    elif kind == "remove_session":
+        sessions.remove(str(message.get("id")))
     elif kind == "set_behavior":
-        await asyncio.to_thread(meetings.set_behavior, dict(message.get("behavior", {})))
+        await asyncio.to_thread(sessions.set_behavior, dict(message.get("behavior", {})))
     elif kind == "set_keys":
         await asyncio.to_thread(core.set_keys, dict(message.get("keys", {})))
     elif kind == "send":
-        status = meetings.send_now()
+        status = sessions.send_now()
         await ws.send_json({"type": "notice", "level": "info", "text": status})
     elif kind == "listen":
         core.set_listening(bool(message.get("on")))

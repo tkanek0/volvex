@@ -234,7 +234,7 @@ h2 {
 .modal .row label { flex: 1; }
 .modal-actions { display: flex; gap: 8px; padding: 8px 12px 0; }
 
-/* ---- meetings ---- */
+/* ---- sessions ---- */
 .sidebar-actions { padding: 10px 12px 0; }
 button.wide { width: 100%; }
 .state-badge { font-size: 10px; font-weight: 700; border-radius: 4px; padding: 0 5px; }

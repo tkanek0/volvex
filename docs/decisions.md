@@ -245,3 +245,12 @@ To others の説明も，デバイス名から作った案内（CABLE Input → 
 **理由**：記録の種類と置き場所はリポジトリごとに違う（議事録フォルダに `{yyyyMMddHHmmss}_{theme}.md` で置く，`devlog/` に作業ログを残す，など）．git に載せるかどうかもそのルールで決まるので，Volvex が一律に決めるより，ルールを読めるエージェントに提案させ，ユーザーが承認する方が合う．終わりを Volvex がファイルの有無で推測せず，エージェントが明示的に知らせることで，提案と修正のやり取りが何往復しても途中で閉じない．
 
 **採用しなかった案**：`minutes.md` を記録フォルダに書かせる今の方式（開発の作業ログに合わず，リポジトリのルールを無視する），git に載せるか ignore するかも毎回提案させる（ルールに従えば決まり，必要ならユーザーが指示する），締めの後もエージェントを残す（締めの合意までを End の流れに含めれば不要）．
+
+## 31. コードの meeting を session に改名する（2026-12-17）
+
+**結論**：画面と docs に合わせ，コードの名前も session に揃える．`meeting.py` → `sessions.py`（`SessionManager`，`Session`），`MeetingLog` → `SessionLog`，UI と通信の `start_meeting` / `end_meeting` / `meeting` イベントなどを `session` に，UI の `meeting-list.tsx` / `new-meeting-dialog.tsx` を `session-list.tsx` / `new-session-dialog.tsx` に．会議アプリや会議の音声を指す言葉（meeting app など）はそのまま．聞き取り中の相手の声のレベルは `others` と呼ぶ．
+
+**理由**：Volvex は会議にも 1 対 1 の作業にも使うので，コードだけ meeting のままだと docs との対応が取りにくい．モジュール名を `session.py` にしないのは，エージェントのプロセスを扱う `session/` パッケージと衝突するため．
+
+**採用しなかった案**：画面の表記だけを変えてコードは残す（名前の対応を docs で説明し続けることになる）．
+

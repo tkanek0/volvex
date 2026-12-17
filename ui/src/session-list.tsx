@@ -1,20 +1,20 @@
-import type { MeetingInfo } from "./types";
+import type { SessionInfo } from "./types";
 
 type Props = {
-  meetings: MeetingInfo[];
+  sessions: SessionInfo[];
   currentId: string | null;
   viewId: string | null;
   onView: (id: string) => void;
   onNew: () => void;
 };
 
-const STATE_LABEL: Record<MeetingInfo["state"], string> = {
+const STATE_LABEL: Record<SessionInfo["state"], string> = {
   live: "LIVE",
   ending: "ending",
   ended: "ended",
 };
 
-const WRAP_LABEL: Record<MeetingInfo["wrap"], string> = {
+const WRAP_LABEL: Record<SessionInfo["wrap"], string> = {
   none: "",
   wrapping: "wrapping up…",
   done: "wrapped up",
@@ -31,8 +31,8 @@ const day = (seconds: number): string =>
     hour12: false,
   });
 
-/** Sidebar: meetings of this run, newest last, and the button to start one. */
-export const MeetingList = ({ meetings, currentId, viewId, onView, onNew }: Props) => (
+/** Sidebar: sessions of this run, newest last, and the button to start one. */
+export const SessionList = ({ sessions, currentId, viewId, onView, onNew }: Props) => (
   <aside className="sidebar">
     <div className="sidebar-actions">
       <button className="primary wide" disabled={currentId !== null} onClick={onNew}>
@@ -41,7 +41,7 @@ export const MeetingList = ({ meetings, currentId, viewId, onView, onNew }: Prop
     </div>
     <h2>Sessions</h2>
     <ul className="session-list">
-      {meetings.map((m) => (
+      {sessions.map((m) => (
         <li
           key={m.id}
           className={`session ${m.id === viewId ? "viewed" : ""} ${m.state}`}
@@ -56,7 +56,7 @@ export const MeetingList = ({ meetings, currentId, viewId, onView, onNew }: Prop
           </span>
         </li>
       ))}
-      {meetings.length === 0 && <li className="empty">No sessions yet.</li>}
+      {sessions.length === 0 && <li className="empty">No sessions yet.</li>}
     </ul>
   </aside>
 );

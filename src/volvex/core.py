@@ -1,4 +1,4 @@
-"""Application core: ties settings, listening and sessions (meetings in the code) together.
+"""Application core: ties settings, listening and sessions together.
 
 The core knows nothing about the UI transport; it reports changes through ``emit``
 (called from background threads) and is driven through plain method calls.
@@ -12,7 +12,7 @@ from dataclasses import asdict
 from typing import TYPE_CHECKING, Any, Literal
 
 from volvex.config import AudioConfig, Config, save_section
-from volvex.meeting import Event, MeetingManager
+from volvex.sessions import Event, SessionManager
 from volvex.voice.output import VoiceOutput, is_virtual
 from volvex.workdirs import known_dirs, list_dir
 
@@ -27,8 +27,8 @@ ListenStatus = Literal["off", "loading", "on", "stopping"]
 class Volvex:
     """The running application.
 
-    Listening runs only while a meeting is live: starting a meeting starts it and
-    ending a meeting stops it (after the last utterances are transcribed).
+    Listening runs only while a session is live: starting a session starts it and
+    ending a session stops it (after the last utterances are transcribed).
 
     Args:
         config: Loaded settings.
@@ -38,10 +38,10 @@ class Volvex:
     def __init__(self, config: Config, emit: Any) -> None:
         self.config = config
         self._emit = emit
-        self.meetings = MeetingManager(config, emit)
+        self.sessions = SessionManager(config, emit)
         self.voice = VoiceOutput(config, emit)
-        self.meetings.voice = self.voice
-        self.meetings.quiet_since = self._quiet_since
+        self.sessions.voice = self.voice
+        self.sessions.quiet_since = self._quiet_since
         self._transcriber: CohereLocalTranscriber | None = None
         self._listener: Any = None  # volvex.pipeline.Listener, imported lazily
         self._listen_status: ListenStatus = "off"
@@ -51,7 +51,7 @@ class Volvex:
 
     def snapshot(self) -> Event:
         """Full state for a client that just connected."""
-        meetings = self.meetings.meetings()
+        sessions = self.sessions.sessions()
         return {
             "type": "snapshot",
             "audio": asdict(self.config.audio),
@@ -62,16 +62,16 @@ class Volvex:
                 for a in self.config.agents
             ],
             "configPath": str(self.config.path),
-            "meetings": [m.info() for m in meetings],
-            "currentId": self.meetings.current_id,
+            "sessions": [m.info() for m in sessions],
+            "currentId": self.sessions.current_id,
             "listen": self._listen_status,
             "voice": self.voice.state(),
-            "transcripts": {m.id: [e.to_dict() for e in m.log.recent(2000)] for m in meetings},
+            "transcripts": {m.id: [e.to_dict() for e in m.log.recent(2000)] for m in sessions},
         }
 
-    # ---- meetings ----------------------------------------------------------------------
+    # ---- sessions ----------------------------------------------------------------------
 
-    def start_meeting(self, title: str, workdir: str, agent: str, cols: int, rows: int) -> None:
+    def start_session(self, title: str, workdir: str, agent: str, cols: int, rows: int) -> None:
         """Start a session, its agent, and listening.
 
         Args:
@@ -82,21 +82,21 @@ class Volvex:
             rows: Initial terminal height.
         """
         try:
-            self.meetings.start(title, workdir, agent, cols, rows)
+            self.sessions.start(title, workdir, agent, cols, rows)
         except Exception as exc:  # noqa: BLE001 - surface to the UI
             self._notice("error", f"Could not start the session: {exc}")
             return
         self.set_listening(True)
 
-    def end_meeting(self, wrap_up: bool) -> None:
+    def end_session(self, wrap_up: bool) -> None:
         """Stop listening, transcribe what is left, then end the session.
 
         Args:
             wrap_up: Ask the agent to wrap up with the user before the session closes.
         """
-        if self.meetings.current is None:
+        if self.sessions.current is None:
             return
-        self.meetings.mark_ending()
+        self.sessions.mark_ending()
 
         def finish() -> None:
             listener = self._listener
@@ -105,21 +105,21 @@ class Volvex:
                 listener.stop(drain=True)
                 listener.join()
             self._set_status("off")
-            self.meetings.end(wrap_up)
+            self.sessions.end(wrap_up)
 
-        threading.Thread(target=finish, name="end-meeting", daemon=True).start()
+        threading.Thread(target=finish, name="end-session", daemon=True).start()
 
     # ---- listening ---------------------------------------------------------------------
 
     def set_listening(self, on: bool) -> None:
-        """Pause or resume listening within the live meeting.
+        """Pause or resume listening within the live session.
 
         Args:
             on: Desired state.
         """
         with self._lock:
             if on and self._listen_status == "off":
-                current = self.meetings.current
+                current = self.sessions.current
                 if current is None or current.state != "live":
                     self._notice("error", "Start a session first.")
                     return
@@ -143,7 +143,7 @@ class Volvex:
             sources, vad_config = self._capture_settings()
             listener = Listener(
                 self._transcriber,
-                on_utterance=self.meetings.on_utterance,
+                on_utterance=self.sessions.on_utterance,
                 on_error=lambda message: self._notice("error", message),
                 vad_config=vad_config,
                 # The agent's voice comes back through the speaker loopback ("others").
@@ -288,7 +288,7 @@ class Volvex:
         return {
             "type": "levels",
             **self.voice.router.levels(),
-            "meeting": heard.get("others"),
+            "others": heard.get("others"),
             **self.voice.router.stats,
         }
 
@@ -304,10 +304,10 @@ class Volvex:
         return warnings
 
     def shutdown(self) -> None:
-        """Stop listening and close every meeting."""
+        """Stop listening and close every session."""
         if self._listener is not None:
             self._listener.stop(drain=False)
-        self.meetings.shutdown()
+        self.sessions.shutdown()
         self.voice.close()
 
     # ---- helpers -----------------------------------------------------------------------

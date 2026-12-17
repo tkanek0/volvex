@@ -170,10 +170,10 @@ def extra_args(
 
     Args:
         kind: Agent kind.
-        mcp_url: URL of Volvex's MCP endpoint for this meeting (includes its secret).
-        channel_url: URL of Volvex's update stream for this meeting (Claude's channel).
+        mcp_url: URL of Volvex's MCP endpoint for this session (includes its secret).
+        channel_url: URL of Volvex's update stream for this session (Claude's channel).
         run_dir: Private directory for files passed to the agent.
-        instructions: Meeting instructions added to the agent's system prompt.
+        instructions: Session instructions added to the agent's system prompt.
 
     Returns:
         Arguments to append.
