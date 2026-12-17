@@ -208,7 +208,7 @@ class VoiceOutput:
 
     def _problem(self) -> str | None:
         if self._status == "missing":
-            return "the voice is not set up (run `volvex voice-setup`)"
+            return "the voice is not set up (run `volvex install`)"
         if self._status == "loading":
             return "the voice is still loading"
         if self._status == "error":

@@ -46,9 +46,13 @@ Details: [docs/features.md](docs/features.md) (every feature, command and settin
 ## Setup
 
 ```sh
-uv sync
-cd ui && npm install && npm run build
+uv run volvex install
 ```
+
+This builds the UI, downloads the agent's voice (VOICEVOX, ~1.8 GB, after you accept its terms
+in the terminal) and adds **Volvex** to the Start menu, which opens the window without a console
+(log: `~/.volvex/app.log`). Run it again after updating or moving this folder; close Volvex
+first, since `uv` cannot replace its files while it runs.
 
 The first time listening starts, the transcription model (~1 GB) is downloaded from
 Hugging Face.
@@ -73,13 +77,14 @@ flowchart LR
    you twice.
 3. In the meeting app, select **CABLE Output** as the microphone. It is silent while Volvex is
    not running.
-4. `uv run volvex voice-setup` downloads VOICEVOX (~1.8 GB) after you accept its terms;
-   `uv run volvex voice-test` checks it. Pick the voice in **Settings → Talk**; **Settings → Audio** shows the whole audio route
+4. `uv run volvex voice-test` checks the voice that `volvex install` downloaded. Pick the voice in **Settings → Talk**; **Settings → Audio** shows the whole audio route
    with level meters and warns about wrong devices.
 
 Using VOICEVOX voices requires a credit such as `VOICEVOX:四国めたん` (shown in **Settings**).
 
 ## Usage
+
+Open **Volvex** from the Start menu, or:
 
 ```sh
 uv run volvex app              # open the Volvex window
@@ -116,7 +121,7 @@ Volvex keeps the transcript in `~/.volvex/sessions/<YYYY-MM-DD-HHMM>-<title>/`. 
 there. A wrapper command that passes its arguments through to the agent works too.
 
 Command line tools: `volvex devices`, `volvex listen` (transcribe to the console),
-`volvex bench`, `volvex voice-setup`, `volvex voice-test` (see `uv run volvex --help`).
+`volvex bench`, `volvex voice-test` (see `uv run volvex --help`).
 
 ## Before using it in a meeting
 

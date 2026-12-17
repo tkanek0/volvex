@@ -137,16 +137,10 @@ def _cmd_bench(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_voice_setup(_: argparse.Namespace) -> int:
-    from volvex.config import load_config
-    from volvex.voice import is_installed, run_setup
+def _cmd_install(_: argparse.Namespace) -> int:
+    from volvex.install import install
 
-    home = load_config().voice.home
-    print(f"Installing VOICEVOX into {home}")
-    code = run_setup(home)
-    if code == 0 and is_installed(home):
-        print('Done. Credit the voice when you use it, e.g. "VOICEVOX:四国めたん".')
-    return code
+    return install()
 
 
 def _cmd_voice_test(args: argparse.Namespace) -> int:
@@ -205,10 +199,12 @@ def main() -> None:
     _add_transcriber_args(listen)
     listen.set_defaults(func=_cmd_listen)
 
-    voice_setup = sub.add_parser(
-        "voice-setup", help="download the agent's voice (VOICEVOX; asks you to accept its terms)"
+    install = sub.add_parser(
+        "install",
+        help="build the UI, download the agent's voice (VOICEVOX; asks you to accept its "
+        "terms) and add Volvex to the Start menu",
     )
-    voice_setup.set_defaults(func=_cmd_voice_setup)
+    install.set_defaults(func=_cmd_install)
 
     voice_test = sub.add_parser("voice-test", help="speak a sentence with the configured voice")
     voice_test.add_argument("text", nargs="?", default="こんにちは。ボルベックスの音声テストです。")

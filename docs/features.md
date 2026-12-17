@@ -1,6 +1,22 @@
 # 機能
 
+## インストール（`volvex install`）
+
+```sh
+uv run volvex install
+```
+
+`make install` に当たる．順に次を行い，何度実行してもよい（更新やフォルダの移動の後に実行し直す）．
+
+1. UI をビルドする（`ui/` で `npm install` と `npm run build`．Node.js が要る）．
+2. VOICEVOX が無ければダウンロードする（約 1.8 GB．公式のダウンローダーが端末に利用規約を出し，同意を求める．同意しなければ声なしで続ける）．
+3. Windows ではスタートメニューに「Volvex」を作る（`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Volvex.lnk`）．このチェックアウトの環境のコンソールを開かない起動用ファイル `volvex-app`（`.venv\Scripts\volvex-app.exe`）を指し，ウィンドウを開く．出力は `~/.volvex/app.log` に書く．
+
+Volvex を起動したままだと `uv` が `.venv` のファイルを置き換えられないので，閉じてから実行する．
+
 ## アプリ（`volvex app`）
+
+スタートメニューの「Volvex」か，次のコマンドで開く．
 
 ```sh
 uv run volvex app              # Volvex のウィンドウを開く
@@ -91,7 +107,6 @@ uv run volvex devices                       # スピーカー／マイクの一�
 uv run volvex listen                        # UI なしでコンソールに文字起こし
 uv run volvex listen --save-segments DIR    # 発話ごとの WAV も保存
 uv run volvex bench DIR                     # CPU での文字起こし速度を測る
-uv run volvex voice-setup                   # VOICEVOX をダウンロード（利用規約への同意あり）
 uv run volvex voice-test "こんにちは"        # 設定した声で話す
 ```
 
@@ -129,4 +144,5 @@ uv run volvex voice-test "こんにちは"        # 設定した声で話す
 | `~/.volvex/config.toml` | 設定 |
 | `~/.volvex/run/<id>/` | エージェントに渡す MCP 設定（チャネルの接続先を含む）と指示文（会議の終了時に削除） |
 | `~/.volvex/voicevox/` | VOICEVOX のランタイム・声・辞書 |
+| `~/.volvex/app.log` | スタートメニューから開いたときの出力（起動ごとに上書き） |
 | `~/.cache/huggingface/hub/` | 文字起こしモデル |

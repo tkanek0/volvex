@@ -75,7 +75,7 @@ send = "Mod+Enter"  # Send: enter Talk and send the latest utterances now
 stop = "Mod+."      # stop the agent's voice
 
 [voice]
-# The agent's voice (VOICEVOX). Run `volvex voice-setup` once to download it.
+# The agent's voice (VOICEVOX). `volvex install` downloads it.
 # Using it requires a credit such as "VOICEVOX:四国めたん".
 style_id = 2  # voice; pick it in the app (Settings)
 speed = 1.0
