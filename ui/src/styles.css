@@ -274,7 +274,8 @@ button.wide { width: 100%; }
 
 .segmented { display: inline-flex; align-items: center; }
 .segmented button { border-radius: 0; margin: 0; }
-.segmented button + button { border-left: none; }
+.segmented button + button { margin-left: -1px; }
+.segmented button:hover, .segmented button.on { position: relative; }
 .segmented button:first-of-type { border-radius: 6px 0 0 6px; }
 .segmented button:last-child { border-radius: 0 6px 6px 0; }
 .segmented-label { color: var(--muted); font-size: 12px; margin-right: 8px; }
