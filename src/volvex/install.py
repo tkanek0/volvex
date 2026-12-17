@@ -55,7 +55,7 @@ def _build_ui() -> bool:
         print("npm was not found: install Node.js and run this again.")
         return False
     ui = _ROOT / "ui"
-    for args in (["install"], ["run", "build"]):
+    for args in (["ci"], ["run", "build"]):
         if subprocess.call([npm, *args], cwd=ui) != 0:
             print(f"npm {' '.join(args)} failed.")
             return False
