@@ -131,6 +131,7 @@ export const App = () => {
               currentId={state.currentId}
               viewId={state.viewId}
               onView={(id) => dispatch({ type: "view", id })}
+              onArchive={(id, archived) => connection.send({ type: "archive_session", id, archived })}
               onNew={() => setDialog("session")}
             />
             <SideResizer side="left" />

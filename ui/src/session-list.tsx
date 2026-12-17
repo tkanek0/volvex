@@ -5,6 +5,7 @@ type Props = {
   currentId: string | null;
   viewId: string | null;
   onView: (id: string) => void;
+  onArchive: (id: string, archived: boolean) => void;
   onNew: () => void;
 };
 
@@ -31,13 +32,32 @@ const day = (seconds: number): string =>
     hour12: false,
   });
 
-type ItemProps = { session: SessionInfo; viewed: boolean; onView: (id: string) => void };
+type ItemProps = {
+  session: SessionInfo;
+  viewed: boolean;
+  onView: (id: string) => void;
+  onArchive: (id: string, archived: boolean) => void;
+};
 
-const SessionItem = ({ session: m, viewed, onView }: ItemProps) => (
+const SessionItem = ({ session: m, viewed, onView, onArchive }: ItemProps) => (
   <li className={`session ${viewed ? "viewed" : ""} ${m.state}`} onClick={() => onView(m.id)}>
     <span className={`agent-badge ${m.kind}`}>{m.kind === "claude" ? "Claude" : "Codex"}</span>
     <span className="session-name">{m.title}</span>
     <span className={`state-badge ${m.state}`}>{STATE_LABEL[m.state]}</span>
+    {m.state === "ended" ? (
+      <button
+        className="archive-button"
+        title={m.archived ? "Move back to the session list." : "Move to the archive under the session list."}
+        onClick={(e) => {
+          e.stopPropagation();
+          onArchive(m.id, !m.archived);
+        }}
+      >
+        {m.archived ? "Unarchive" : "Archive"}
+      </button>
+    ) : (
+      <span />
+    )}
     <span className="session-meta">
       {day(m.startedAt)} · {m.agent}
       {WRAP_LABEL[m.wrap] && ` · ${WRAP_LABEL[m.wrap]}`}
@@ -46,7 +66,7 @@ const SessionItem = ({ session: m, viewed, onView }: ItemProps) => (
 );
 
 /** Sidebar: sessions, newest last, with archived ones folded below, and the button to start one. */
-export const SessionList = ({ sessions, currentId, viewId, onView, onNew }: Props) => {
+export const SessionList = ({ sessions, currentId, viewId, onView, onArchive, onNew }: Props) => {
   const active = sessions.filter((m) => !m.archived);
   const archived = sessions.filter((m) => m.archived);
   return (
@@ -59,7 +79,7 @@ export const SessionList = ({ sessions, currentId, viewId, onView, onNew }: Prop
       <h2>Sessions</h2>
       <ul className="session-list">
         {active.map((m) => (
-          <SessionItem key={m.id} session={m} viewed={m.id === viewId} onView={onView} />
+          <SessionItem key={m.id} session={m} viewed={m.id === viewId} onView={onView} onArchive={onArchive} />
         ))}
         {active.length === 0 && <li className="empty">No sessions yet.</li>}
       </ul>
@@ -68,7 +88,7 @@ export const SessionList = ({ sessions, currentId, viewId, onView, onNew }: Prop
           <summary>Archived ({archived.length})</summary>
           <ul className="session-list">
             {archived.map((m) => (
-              <SessionItem key={m.id} session={m} viewed={m.id === viewId} onView={onView} />
+              <SessionItem key={m.id} session={m} viewed={m.id === viewId} onView={onView} onArchive={onArchive} />
             ))}
           </ul>
         </details>

@@ -84,25 +84,18 @@ export const TerminalPane = ({
             </button>
           )}
           {viewed.state === "ended" && (
-            <>
-              <button
-                disabled={busy}
-                title={
-                  busy
-                    ? "End the current session first."
-                    : "Make this session live again: the agent continues its conversation and the transcript continues."
-                }
-                onClick={() => resume(viewed.id)}
-              >
-                Resume
-              </button>
-              <button
-                title={viewed.archived ? "Move back to the session list." : "Move to the archive under the session list."}
-                onClick={() => connection.send({ type: "archive_session", id: viewed.id, archived: !viewed.archived })}
-              >
-                {viewed.archived ? "Unarchive" : "Archive"}
-              </button>
-            </>
+            <button
+              className="primary"
+              disabled={busy}
+              title={
+                busy
+                  ? "End the current session first."
+                  : "Make this session live again: the agent continues its conversation and the transcript continues."
+              }
+              onClick={() => resume(viewed.id)}
+            >
+              Resume
+            </button>
           )}
         </header>
       )}

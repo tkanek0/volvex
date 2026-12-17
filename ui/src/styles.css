@@ -121,6 +121,8 @@ h2 {
   cursor: pointer;
 }
 .session:hover { background: var(--panel-2); }
+.archive-button { visibility: hidden; padding: 0 6px; font-size: 11px; }
+.session:hover .archive-button { visibility: visible; }
 .session.viewed { background: var(--selected); }
 .session.exited { opacity: 0.55; }
 .session-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
