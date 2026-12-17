@@ -1,77 +1,78 @@
-# 機能
+# Features
 
-## インストール（`volvex install`）
+## Install (`volvex install`)
 
 ```sh
 uv run volvex install
 ```
 
-`make install` に当たる．順に次を行い，何度実行してもよい（更新やフォルダの移動の後に実行し直す）．
+The equivalent of `make install`. It does the following in order and is safe to run any number of times (run it again after an update or after moving the folder).
 
-1. UI をビルドする（`ui/` で `npm ci` と `npm run build`．Node.js が要る．`npm ci` はロックファイルどおりに入れ，書き換えない）．
-2. VOICEVOX が無ければダウンロードする（約 1.8 GB．公式のダウンローダーが端末に利用規約を出し，同意を求める．同意しなければ声なしで続ける）．
-3. Windows ではスタートメニューに「Volvex」を作る（`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Volvex.lnk`）．このチェックアウトの環境のコンソールを開かない起動用ファイル `volvex-app`（`.venv\Scripts\volvex-app.exe`）を指し，ウィンドウを開く．アイコンは `ui/public/volvex.ico`．出力は `~/.volvex/app.log` に書く．
+1. Build the UI (`npm ci` and `npm run build` in `ui/`. Requires Node.js. `npm ci` installs exactly what the lockfile says and does not rewrite it).
+2. Download VOICEVOX if it is missing (about 1.8 GB. The official downloader shows its terms of use in the terminal and asks for consent. If you do not agree, setup continues without a voice).
+3. On Windows, create "Volvex" in the Start menu (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Volvex.lnk`). It points to `volvex-app` (`.venv\Scripts\volvex-app.exe`), the launcher of this checkout's environment that opens no console, and opens the window. The icon is `ui/public/volvex.ico`. Output is written to `~/.volvex/app.log`.
 
-Volvex を起動したままだと `uv` が `.venv` のファイルを置き換えられないので，閉じてから実行する．
+While Volvex is running, `uv` cannot replace the files in `.venv`, so close it before running this.
 
-## アプリ（`volvex app`）
+## App (`volvex app`)
 
-スタートメニューの「Volvex」か，次のコマンドで開く．
+Open it from "Volvex" in the Start menu or with the following command.
 
 ```sh
-uv run volvex app              # Volvex のウィンドウを開く
-uv run volvex app --browser    # 同じ UI を既定のブラウザで開く
-uv run volvex app --headless   # URL を表示するだけ
-uv run volvex app --port 8765  # 待ち受けるポート（既定は空いているもの）
-uv run volvex app --dev        # UI をソースから配信し，保存するとすぐ反映（開発用．Node.js と ui/ の npm install が必要）
+uv run volvex app              # Open the Volvex window
+uv run volvex app --browser    # Open the same UI in the default browser
+uv run volvex app --headless   # Only print the URL
+uv run volvex app --port 8765  # Port to listen on (default: any free port)
+uv run volvex app --dev        # Serve the UI from source and apply changes on save (for development; requires Node.js and npm install in ui/)
 ```
 
-### 画面
+### Screen
 
-| 場所 | 内容 |
+| Area | Contents |
 |---|---|
-| 上部バー | Talk mode（Off / Auto / Always），Settings，左右のペイン（Sessions とトランスクリプト）の表示／非表示．サーバーとの接続が切れると下に赤い帯（Disconnected from Volvex — reconnecting…）が出て，つながるまで操作できない |
-| 左 | New session と Sessions（セッションの一覧．Volvex を再起動しても過去のセッションが並ぶ．アーカイブしたものは下の折りたたみ Archived (N) にまとまり，開くと見られる） |
-| 中央 | 上に表示中の会議の状態（会議名，エージェント，届け方 `channel` / `terminal`，● Listen / ● Talk，送信待ち，作業ディレクトリ．マウスを乗せると文字起こしの場所と締めで保存したファイルも出る．締めの間は「Wrapping up」），■ Speaking – stop（live のセッションを表示しているときだけ），End session（締めの間は Finish now．閉じたセッションでは Resume と Archive / Unarchive）．その下にエージェント端末（そのまま入力できる．閉じたセッションでは入力できず，少し暗くなる） |
-| 右 | トランスクリプト．上に聞き取りの一時停止／再開（live のセッションか締めの間のセッションを表示しているときだけ），下に Follow latest（最新に追従．上にスクロールすると OFF，ON にすると最下部へ）と **Send now** |
-| 境目 | 左右のペインと中央の間の線をドラッグすると幅が変わる（180〜640 px）．幅と表示／非表示はブラウザごとに保存する（localStorage） |
-| 下部 | Others' voice と Your voice のデバイス，言語 |
+| Top bar | Talk mode (Off / Auto / Always), Settings, show/hide for the left and right panes (Sessions and the transcript). When the connection to the server drops, a red strip (Disconnected from Volvex — reconnecting…) appears below it and nothing can be operated until it reconnects |
+| Left | New session and Sessions (the session list. Past sessions stay listed after Volvex restarts. Archived sessions are grouped in the collapsed Archived (N) section at the bottom and can be seen by expanding it) |
+| Center | At the top, the state of the displayed meeting (meeting name, agent, delivery `channel` / `terminal`, ● Listen / ● Talk, pending items, working directory. Hovering also shows the transcript location and the files saved by the wrap-up. "Wrapping up" during the wrap-up), ■ Speaking – stop (only while a live session is displayed), End session (Finish now during the wrap-up; Resume and Archive / Unarchive for a closed session). Below that, the agent terminal (you can type into it directly. For a closed session it does not accept input and is slightly dimmed) |
+| Right | The transcript. At the top, pause/resume listening (only while a live session or a session being wrapped up is displayed); at the bottom, Follow latest (follow the newest lines. Scrolling up turns it OFF; turning it ON jumps to the bottom) and **Send now** |
+| Dividers | Drag the line between a side pane and the center to change its width (180-640 px). Widths and show/hide state are saved per browser (localStorage) |
+| Bottom | Devices for Others' voice and Your voice, language |
 
-### 会議の流れ
+### Meeting flow
 
-1. **New session**：タイトル，作業ディレクトリ，エージェントを選ぶ．作業ディレクトリに既定値はなく，選ぶまで開始できない．候補は最近使ったフォルダと，Claude Code / Codex で信頼済みのフォルダ（隠しフォルダと AppData の下を除く）．ほかは「Choose another folder…」でホームとドライブからたどる．エージェントはここで動く．開始と同時に聞き取りが始まり，エージェントが中央の端末で起動する．エージェント自身のダイアログ（フォルダの信頼，更新，承認，Claude の開発用チャネルの確認）にはユーザーが答える．
-2. 会議中：
-   - キーワード（既定：AI，Claude / クロード，Codex / コーデックス，ChatGPT / チャットGPT）が聞こえると，未送信の発話をまとめて送る．英語のキーワードは単語として一致したときだけ（`AI` は `said` に反応しない）．
-   - 定期送信が ON なら，未送信の発話を一定間隔で送る（把握用．エージェントは話さない）．
-   - どのきっかけでも，人の発話が一定時間（既定 2 秒）途切れるまで待ってから送る．話している途中の文は 1 通にまとまる．
-   - **Talk mode**（上部バー）：AI は Listen（話さない）か Talk（話せる）のどちらか．`Off` は常に Listen で，話さずテキストで返す．`Auto` はキーワードが聞こえるか Send now で Talk に入り，一定時間やり取りがなければ Listen に戻る．Talk では迷ったら黙る．`Always` は常に Talk で，毎ターン答える（迷ったら話す）．Talk 中はキーワードが無くても発話が届く．
-   - **Send now**（トランスクリプト下部のボタン．既定 Ctrl+Enter / ⌘+Enter）：Talk に入り，未送信の発話を待たずにすぐ送る．答えるかはエージェントが判断する．必ず答えさせたいときは端末に打つ．**Stop speaking**（既定 Ctrl+. / ⌘+.）：AI の声を止める．ショートカットは端末にフォーカスがあっても効く．
-   - エージェントは長い話の前に要点を話し，「続けてもよろしいですか？」と確認する．
-   - 端末に直接指示を打てる．エージェントは最新のトランスクリプトを読んでから作業し，成果物は作業ディレクトリのルールに従って保存する．
-3. **End session**：確認ダイアログが出る．
-   - **End & wrap up**：エージェントに締めを頼む．エージェントはセッションの内容から残す記録（会議なら議事録，開発なら作業ログなど．無しでもよい）を判断し，作業ディレクトリのルール（CLAUDE.md，AGENTS.md，スキル，既存の記録フォルダとその命名）に従って，ファイルの場所・名前・内容を提案する．ユーザーが承認か修正を伝えると書き，`finish_session` を呼ぶ．Volvex はその返信が終わったらエージェントを終了してセッションを閉じる．締めの間も聞き取りは続き，ユーザー（`me`）の発話はエージェントに届くので，声でも答えられる（エージェントも Talk mode が Off でなければ声で答える）．聞き取りはセッションが閉じると止まる．
-   - 声で「ここで終わりにしよう」などとエージェントに頼んでもよい：エージェントが MCP の `end_session` を呼び，End & wrap up と同じ締めに入る．
-   - **End without wrap-up**：聞き取りを止め，残りの発話を文字起こししてから，文字起こしだけを残してすぐ閉じる．
-   - 締めの途中でも **Finish now** で待たずに閉じられる．セッション一覧には wrapping up… / wrapped up / no wrap-up / wrap-up unfinished と出る．
-4. **Resume**（閉じたセッション．ほかのセッションが動いていないとき）：同じセッションを開き直す．同じ作業ディレクトリ・同じ起動コマンドでエージェントが前回の会話の続きから起動し（Claude は `--resume`，Codex は `resume`），聞き取りが始まる．文字起こしは同じ記録フォルダに続きの番号で追記する．エージェントには再開したことを知らせる．開発の続きや，会議の内容の振り返りに使う．
-5. **Archive**（閉じたセッション．一覧の項目にマウスを乗せると出る）：一覧の下の Archived にしまう．記録は消さない．**Unarchive** で一覧に戻す．Resume したセッションも一覧に戻る．
+1. **New session**: choose a title, working directory and agent. The working directory has no default, and the session cannot start until one is chosen. The candidates are recently used folders and folders trusted in Claude Code / Codex (excluding hidden folders and anything under AppData). For anything else, browse from the home folder and drives with "Choose another folder…". The agent runs there. Listening starts as soon as the session starts, and the agent launches in the center terminal. The user answers the agent's own dialogs (folder trust, updates, approvals, Claude's development channel confirmation).
+2. During the meeting:
+   - When a keyword (default: AI, Claude / クロード, Codex / コーデックス, ChatGPT / チャットGPT) is heard, all unsent utterances are sent together. English keywords match only as whole words (`AI` does not react to `said`).
+   - When periodic sending is ON, unsent utterances are sent at a fixed interval (to keep the agent informed; the agent does not speak).
+   - Whatever the trigger, sending waits until human speech has paused for a set time (default 2 seconds). A sentence still being spoken goes out as one message.
+   - **Talk mode** (top bar): the AI is either in Listen (does not speak) or Talk (may speak). `Off` is always Listen: the AI does not speak and replies in text. `Auto` enters Talk when a keyword is heard or on Send now, and returns to Listen after a set time without exchanges. In Talk it stays silent when in doubt. `Always` is always Talk and answers every turn (speaks when in doubt). During Talk, utterances are delivered even without a keyword.
+   - **Send now** (the button at the bottom of the transcript; default Ctrl+Enter / ⌘+Enter): enters Talk and sends unsent utterances immediately without waiting. The agent decides whether to answer. To make it answer for sure, type in the terminal. **Stop speaking** (default Ctrl+. / ⌘+.): stops the AI's voice. The shortcuts work even when the terminal has focus.
+   - Before a long answer, the agent states the gist and asks "Shall I go on?".
+   - You can type instructions directly in the terminal. The agent reads the latest transcript before working, and saves its output following the working directory's rules.
+3. **End session**: a confirmation dialog appears.
+   - **End & wrap up**: asks the agent to wrap up. The agent decides from the session's content what record to keep (minutes for a meeting, a work log for development, and so on; nothing is also fine), and proposes the file location, name and content following the working directory's rules (CLAUDE.md, AGENTS.md, skills, existing record folders and their naming). Once the user approves or gives corrections, it writes the files and calls `finish_session`. When that reply finishes, Volvex exits the agent and closes the session. Listening continues during the wrap-up and the user's (`me`) utterances reach the agent, so you can also answer by voice (the agent also answers by voice unless Talk mode is Off). Listening stops when the session closes.
+   - You can also ask the agent by voice, e.g. "Let's wrap it up here": the agent calls the MCP tool `end_session` and enters the same wrap-up as End & wrap up.
+   - **End without wrap-up**: stops listening, transcribes the remaining utterances, then closes immediately, keeping only the transcript.
+   - Even during a wrap-up, **Finish now** closes without waiting. The session list shows wrapping up… / wrapped up / no wrap-up / wrap-up unfinished.
+4. **Resume** (a closed session, when no other session is running): reopens the same session. The agent starts from where its previous conversation left off, in the same working directory with the same launch command (Claude uses `--resume`, Codex uses `resume`), and listening starts. The transcript is appended to the same record folder with continued numbering. The agent is told that the session was resumed. Use it to continue development or to look back on a meeting.
+5. **Archive** (a closed session; appears when you hover over the item in the list): moves it into Archived below the list. Records are not deleted. **Unarchive** returns it to the list. A resumed session also returns to the list.
 
 ### Settings
 
-変更はすぐに保存・反映される（聞き取り中も）．左の大項目を選ぶと右に項目が出る（右側だけスクロールする）．各項目の説明は項目名にマウスを乗せると出る．
+Changes are saved and applied immediately (even while listening). Choosing a category on the left shows its items on the right (only the right side scrolls). Hovering over an item's name shows its description.
 
-| 大項目 | 項目 |
+| Category | Items |
 |---|---|
-| Audio | 音声の経路図（下図）．左が Volvex に入ってくる音（IN），右が Volvex が流す音（OUT），中央が Volvex の中．ノードでデバイスを選ぶ：Others' voice（会議が鳴るスピーカー．ループバックで取り込む．仮想ケーブルは選択肢に出ない），Your voice（マイク．仮想ケーブルは選択肢に出ない），To others（仮想マイク．Your voice と同じ高さに置き，間の線はまっすぐ．選べるのは仮想ケーブルの入口だけ．`""` = 自動検出．各ノードの名前にマウスを乗せると説明が出る（To others では，会議アプリのマイクに仮想ケーブルのもう一端を選ぶ案内．OS で名前が違うのでデバイス名は出さない））．Agent voice から To you への線上のナイフスイッチ（AI の声を自分にも流すか．ON でレバーが線につながり，OFF で上がる．流す先は Others' voice のスピーカー）．デバイスの選択欄の既定値には実際のデバイス名が出る．各ノードは名前，レベルメーター（開いている間 0.1 秒ごと．Others' voice は聞き取り中だけ），デバイスの順に縦に並ぶ．図は欄の幅に合わせて縮む（横にスクロールしない）．線は流れているとき実線，止まっているとき灰色の点線，失敗しているとき赤の点線．下に警告と Refresh devices |
-| Transcript | Language（`ja` / `en` / `auto`），Style（`clean` / `verbatim`），Utterance gap（発話を区切る無音，秒） |
-| Behavior | Sending trigger：Keyword（ON/OFF とキーワードの一覧．1 行に 1 語，× で削除，下の欄で追加），Periodic（ON/OFF と間隔，秒）．Timing：Wait for pause（送る前に待つ発話の途切れ，秒），Back to Listen after（Auto で Talk に入ってから，または AI の声が止まってから Listen に戻るまで，秒） |
-| Talk | Voice，Speed，Test voice（自分のスピーカーだけで鳴る） |
+| Audio | The audio routing diagram (below). The left is the sound coming into Volvex (IN), the right is the sound Volvex sends out (OUT), and the center is inside Volvex. Choose devices at the nodes: Others' voice (the speakers the meeting plays on, captured via loopback; virtual cables are not offered), Your voice (the microphone; virtual cables are not offered), To others (the virtual microphone. Placed at the same height as Your voice, with a straight line between them. Only virtual cable inputs can be chosen. `""` = auto-detect. Hovering over each node's name shows a description (for To others, a hint to choose the other end of the virtual cable as the meeting app's microphone; device names are not shown because they differ by OS)). A knife switch on the line from Agent voice to To you (whether to also play the AI's voice to yourself. When ON the lever connects to the line; when OFF it is raised. It plays on the Others' voice speakers). The default entry of a device selector shows the actual device name. Each node stacks its name, a level meter (every 0.1 seconds while open; Others' voice only while listening) and the device vertically. The diagram shrinks to fit the column width (no horizontal scrolling). Lines are solid while flowing, gray dotted when stopped, and red dotted when failing. Warnings and Refresh devices below |
+| Transcript | Language (`ja` / `en` / `auto`), Style (`clean` / `verbatim`), Utterance gap (silence that separates utterances, seconds) |
+| Behavior | Sending trigger: Keyword (ON/OFF and the keyword list. One word per line, × to delete, add in the field below), Periodic (ON/OFF and the interval, seconds). Timing: Wait for pause (pause in speech to wait for before sending, seconds), Back to Listen after (time until returning to Listen after entering Talk in Auto or after the AI's voice stops, seconds) |
+| Talk | Voice, Speed, Test voice (plays only on your own speakers) |
+| Shortcuts | One per line: Send now, Stop speaking (click the field, then press the keys. Esc cancels) |
 
 ```mermaid
 flowchart LR
   subgraph IN
-    MA[Others' voice<br/>スピーカーのループバック]
-    MIC[Your voice<br/>マイク]
+    MA[Others' voice<br/>speaker loopback]
+    MIC[Your voice<br/>microphone]
   end
   subgraph Volvex
     TR[Transcript]
@@ -79,71 +80,70 @@ flowchart LR
     MIX((+))
   end
   subgraph OUT
-    VM[To others<br/>仮想マイク]
-    YOU[To you<br/>Others' voice のスピーカー]
+    VM[To others<br/>virtual microphone]
+    YOU[To you<br/>Others' voice speakers]
   end
   MA --> TR
   MIC --> TR
   MIC --> MIX
-  AV --> MIX --> VM --> APP[会議アプリのマイク<br/>CABLE Output]
+  AV --> MIX --> VM --> APP[Meeting app microphone<br/>CABLE Output]
   AV -- To you --> YOU
 ```
 
-Audio の警告：仮想マイクが開けない，Others' voice または Your voice が仮想デバイス（「Default」が仮想ケーブルを指す場合．Windows の既定のスピーカー自体は問わない），マイクの経路の途切れ（直近 10 秒に足りなくなった回数と捨てた回数の合計．続いているときだけ出す）．Windows の「このデバイスを聴く」を OFF にする注意も常に出す．
-| Shortcuts | 1 行に 1 つ：Send now，Stop speaking（欄を押してからキーを押す．Esc で取り消し） |
+Audio warnings: the virtual microphone cannot be opened; Others' voice or Your voice is a virtual device (when "Default" points to a virtual cable; the Windows default speaker itself is not checked); dropouts in the microphone path (the total of underruns and dropped chunks in the last 10 seconds; shown only while it continues). A reminder to turn OFF Windows' "Listen to this device" is always shown.
 
-## エージェント用 MCP ツール
+## MCP tools for the agent
 
-| ツール | 内容 |
+| Tool | Description |
 |---|---|
-| `speak(text)` | 声に出して話す．Talk が `off` なら断る．トランスクリプトに `ai` として記録する |
-| `get_transcript(start=0, limit=40)` | 発話を `#番号 [HH:MM:SS] speaker: text` で返す．`start` を省くと直近，`start=1` から順にたどると全体（1 回に最大 200） |
-| `end_session()` | ユーザーに頼まれてセッションを終え，締めに入る．締めの指示を返す．live でなければ断る |
-| `finish_session(files)` | 締めを終えたことを知らせる（書いたファイルのパス）．締めを頼まれる前は断る |
+| `speak(text)` | Speaks aloud. Refuses if Talk is `off`. Recorded in the transcript as `ai` |
+| `get_transcript(start=0, limit=40)` | Returns utterances as `#number [HH:MM:SS] speaker: text`. Omitting `start` returns the most recent ones; walking from `start=1` covers the whole transcript (at most 200 per call) |
+| `end_session()` | Ends the session at the user's request and enters the wrap-up. Returns the wrap-up instructions. Refuses if the session is not live |
+| `finish_session(files)` | Reports that the wrap-up is done (paths of the written files). Refuses before a wrap-up has been requested |
 
-## コマンドライン
+## Command line
 
 ```sh
-uv run volvex devices                       # スピーカー／マイクの一覧（* が既定）
-uv run volvex listen                        # UI なしでコンソールに文字起こし
-uv run volvex listen --save-segments DIR    # 発話ごとの WAV も保存
-uv run volvex bench DIR                     # CPU での文字起こし速度を測る
-uv run volvex voice-test "こんにちは"        # 設定した声で話す
+uv run volvex devices                       # List speakers / microphones (* marks the default)
+uv run volvex listen                        # Transcribe to the console without the UI
+uv run volvex listen --save-segments DIR    # Also save a WAV per utterance
+uv run volvex bench DIR                     # Measure transcription speed on the CPU
+uv run volvex voice-test "こんにちは"            # Speak with the configured voice
 ```
 
-`listen` と `bench` は `--model`（Hugging Face のモデル ID．指定すると最新版を使う），`--language`，`--mode`，`--dtype` を受け付ける．`listen` は `--speaker`，`--mic`，`--no-mic`，`--min-silence`，`--log-dir`，`--no-log` も受け付ける．
+`listen` and `bench` accept `--model` (a Hugging Face model ID; when given, the latest revision is used), `--language`, `--mode` and `--dtype`. `listen` also accepts `--speaker`, `--mic`, `--no-mic`, `--min-silence`, `--log-dir` and `--no-log`.
 
-## 設定ファイル
+## Settings file
 
-`~/.volvex/config.toml`（初回起動時に既定値で作成．`VOLVEX_HOME` でフォルダを変更できる）．アプリからの変更はコメントを残したまま書き戻す．
+`~/.volvex/config.toml` (created with defaults on first launch; `VOLVEX_HOME` changes the folder). Changes from the app are written back with comments preserved.
 
-| キー | 内容 |
+| Key | Description |
 |---|---|
-| `[audio] speaker` / `mic` | デバイス名の一部（`""` = 既定） |
-| `[audio] language` / `mode` / `min_silence` | 文字起こしの言語，`clean` / `verbatim`，発話を区切る無音（秒） |
+| `[audio] speaker` / `mic` | Part of a device name (`""` = default) |
+| `[audio] language` / `mode` / `min_silence` | Transcription language, `clean` / `verbatim`, silence that separates utterances (seconds) |
 | `[behavior] talk` | `off` / `auto` / `always` |
-| `[behavior] listen_after` | `auto` で Listen に戻るまでの秒数（Talk に入るか AI が最後に話してから） |
-| `[behavior] keyword` / `keywords` | キーワードが聞こえたら送るか，そのキーワードの一覧 |
-| `[behavior] periodic` / `periodic_seconds` | 定期送信とその間隔（秒） |
-| `[behavior] pause_seconds` | きっかけの後，人の発話がこの秒数途切れてから送る（0.5〜10） |
-| `[keys] send` / `stop` | ショートカット（例：`Mod+Enter`．`Mod` は Windows で Ctrl，macOS で Cmd） |
-| `[sessions] recent` | 最近使った作業ディレクトリ（Volvex が管理） |
-| `[voice] style_id` / `speed` | VOICEVOX の声と速度 |
-| `[voice] output` | 仮想マイク（`""` = `CABLE Input` / `BlackHole` を自動検出）．Volvex の起動中はマイクと AI の声をここに流し続ける |
-| `[voice] monitor` | AI の声を自分にも流すか（`[audio] speaker` のスピーカーで鳴る） |
-| `[voice] dir` | VOICEVOX の置き場所（`""` = `~/.volvex/voicevox`） |
-| `[voice.readings]` | 読み上げ前の置換（例：`Claude = "クロード"`） |
-| `[wrap_up] instructions` | 締めの依頼文（`{title}`） |
-| `[[agents]]` | `name`，`kind`（`claude` / `codex`），`command` |
+| `[behavior] listen_after` | Seconds until returning to Listen in `auto` (after entering Talk or after the AI last spoke) |
+| `[behavior] keyword` / `keywords` | Whether to send when a keyword is heard, and the keyword list |
+| `[behavior] periodic` / `periodic_seconds` | Periodic sending and its interval (seconds) |
+| `[behavior] pause_seconds` | After a trigger, send once human speech has paused for this many seconds (0.5-10) |
+| `[keys] send` / `stop` | Shortcuts (e.g. `Mod+Enter`; `Mod` is Ctrl on Windows and Cmd on macOS) |
+| `[sessions] recent` | Recently used working directories (managed by Volvex) |
+| `[voice] style_id` / `speed` | VOICEVOX voice and speed |
+| `[voice] output` | Virtual microphone (`""` = auto-detect `CABLE Input` / `BlackHole`). While Volvex is running, the microphone and the AI's voice are continuously sent here |
+| `[voice] monitor` | Whether to also play the AI's voice to yourself (on the `[audio] speaker` speakers) |
+| `[voice] dir` | Location of VOICEVOX (`""` = `~/.volvex/voicevox`) |
+| `[voice.readings]` | Replacements applied before speech (e.g. `Claude = "クロード"`) |
+| `[wrap_up] instructions` | The wrap-up request text (`{title}`) |
+| `[[agents]]` | `name`, `kind` (`claude` / `codex`), `command` |
 
-## データの置き場所
+## Where data is stored
 
-| 場所 | 内容 |
+| Location | Contents |
 |---|---|
-| `~/.volvex/sessions/<YYYY-MM-DD-HHMM>-<title>/` | `transcript.md`，`transcript.jsonl`，`session.json`（一覧と Resume に使う．タイトル，作業ディレクトリ，エージェントと起動コマンド，エージェントの会話 ID，締めの状態，保存したファイル，アーカイブ済みか） |
-| 作業ディレクトリの中 | 締めでエージェントが書く記録（場所と名前はユーザーと合意して決める） |
-| `~/.volvex/config.toml` | 設定 |
-| `~/.volvex/run/<id>/` | エージェントに渡す MCP 設定（チャネルの接続先を含む）と指示文（会議の終了時に削除） |
-| `~/.volvex/voicevox/` | VOICEVOX のランタイム・声・辞書 |
-| `~/.volvex/app.log` | スタートメニューから開いたときの出力（起動ごとに上書き） |
-| `~/.cache/huggingface/hub/` | 文字起こしモデル |
+| `~/.volvex/sessions/<YYYY-MM-DD-HHMM>-<title>/` | `transcript.md`, `transcript.jsonl`, `session.json` (used for the list and Resume: title, working directory, agent and launch command, the agent's conversation ID, wrap-up state, saved files, whether archived) |
+| Inside the working directory | Records written by the agent during the wrap-up (location and name are agreed with the user) |
+| `~/.volvex/config.toml` | Settings |
+| `~/.volvex/run/<id>/` | MCP config passed to the agent (including the channel endpoint) and its instructions (deleted when the meeting ends) |
+| `~/.volvex/voicevox/` | VOICEVOX runtime, voices and dictionary |
+| `~/.volvex/app.log` | Output when opened from the Start menu (overwritten on each launch) |
+| `~/.cache/huggingface/hub/` | Transcription model |

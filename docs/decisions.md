@@ -1,335 +1,343 @@
-# 決定記録
+# Decision log
 
-過去の項目は書き換えない（名前の修正を除く）．新しい決定は末尾に追記する．
+Do not rewrite past entries (except to fix names). Append new decisions at the end.
 
-## 1. 会議ツールに依存しない方式（2026-12-11）
+## 1. An approach that does not depend on the meeting tool (2026-12-11)
 
-**結論**：クライアント PC のスピーカー出力とマイク入力の間に入る．
+**Decision**: Sit between the client PC's speaker output and microphone input.
 
-**理由**：Teams でリアルタイム音声を受け取る公式の方法は Graph のメディアボットしかなく，Azure 登録やテナント管理者の承認が必要で個人の試作には重い．公式の会議連携は対応サービスが限られる．
+**Reason**: The only official way to receive real-time audio in Teams is a Graph media bot, which requires Azure registration and tenant admin approval, too heavy for a personal prototype. Official meeting integrations support only a limited set of services.
 
-## 2. 「聞く」段階の技術選定（2026-12-11）
+## 2. Technology choices for the "listen" stage (2026-12-11)
 
-**結論**：Python + uv，`soundcard`（WASAPI ループバック），Silero VAD，ローカルの Cohere Transcribe 2 Nano（CPU）．会議音声と自分のマイクを最初から別々に取り込み，`others` / `me` とする．
+**Decision**: Python + uv, `soundcard` (WASAPI loopback), Silero VAD, local Cohere Transcribe 2 Nano (CPU). Capture the meeting audio and my own microphone separately from the start, as `others` / `me`.
 
-**理由**：会議音声を外部サービスに出さずに済む．GPU が無い PC で Nano は RTF 約 0.12．
+**Reason**: Meeting audio never has to leave for an external service. On a PC without a GPU, Nano runs at an RTF of about 0.12.
 
-**採用しなかった案**：Cohere API（社内ルールと外部送信），2B モデル（CPU では遅い），話者分離モデル（後回し）．
+**Rejected alternatives**: Cohere API (company rules and sending data outside), the 2B model (slow on CPU), a speaker diarization model (postponed).
 
-## 3. 単位は会議，作業ディレクトリは root（2026-12-11）
+## 3. The unit is the meeting, the working directory is the root (2026-12-11)
 
-**結論**：会議ごとに記録フォルダを作り，エージェントは root で起動する．
+**Decision**: Create a record folder per meeting, and start the agent in the root.
 
-**理由**：Claude は新しいサブフォルダごとに信頼を確認するため，記録フォルダで起動すると会議のたびに確認が出る．
+**Reason**: Claude asks for trust confirmation for each new subfolder, so starting it in the record folder would show the prompt for every meeting.
 
-## 4. エージェントの起動は設定したコマンドから（2026-12-11）
+## 4. Launch the agent from a configured command (2026-12-11)
 
-**結論**：`[[agents]]` の `command` に Volvex の引数を足して起動する．特定のラッパーには依存しない．
+**Decision**: Launch by appending Volvex's arguments to `command` in `[[agents]]`. Do not depend on any specific wrapper.
 
-**理由**：素の `claude` / `codex` でも，引数をそのまま渡すラッパーでも同じように動かすため．
+**Reason**: So that it works the same with plain `claude` / `codex` and with a wrapper that passes its arguments through.
 
-## 5. GUI は pywebview + React（2026-12-11）
+## 5. GUI is pywebview + React (2026-12-11)
 
-**結論**：Python のバックエンドと，pywebview で開く React + xterm.js の UI．
+**Decision**: A Python backend and a React + xterm.js UI opened with pywebview.
 
-**採用しなかった案**：Rust / Tauri（バックエンドを Python に揃えたい）．
+**Rejected alternatives**: Rust / Tauri (we want the backend in Python).
 
-## 6. 指示はエージェントの TUI に直接打つ（2026-12-14）
+## 6. Instructions are typed directly into the agent's TUI (2026-12-14)
 
-**結論**：中央にエージェントの TUI を表示し，ユーザーはそこに入力する．別の指示入力欄は廃止した．Volvex からの送信は，アイドル・入力欄が空・ユーザーが 3 秒打鍵していないときだけ PTY に入れる．
+**Decision**: Show the agent's TUI in the center and let the user type there. The separate instruction input field was removed. Volvex writes to the PTY only when the agent is idle, the input field is empty, and the user has not typed for 3 seconds.
 
-## 7. 音声合成は VOICEVOX CORE（2026-12-12）
+## 7. Speech synthesis is VOICEVOX CORE (2026-12-12)
 
-**結論**：VOICEVOX CORE をプロセス内で使う．仮想マイクは VB-CABLE（macOS は BlackHole），自分のマイクは Windows の「このデバイスを聴く」で CABLE に流す．モニターは既定で ON，発話中は `others` の取り込みを無音にする．
+**Decision**: Use VOICEVOX CORE in-process. The virtual microphone is VB-CABLE (BlackHole on macOS), and my own microphone is fed into CABLE with Windows' "Listen to this device". The monitor is ON by default, and `others` capture is silenced while speaking.
 
-**理由**：Windows と macOS で同じ仕組みにでき，別アプリの起動が要らない．CPU での速度と品質を比べて選んだ．
+**Reason**: The same mechanism works on Windows and macOS, and no separate app has to be started. Chosen after comparing speed and quality on CPU.
 
-**採用しなかった案**：Kokoro，Style-BERT-VITS2，Windows SAPI．
+**Rejected alternatives**: Kokoro, Style-BERT-VITS2, Windows SAPI.
 
-**補足**：同期 API は合成中に GIL を握るので asyncio API を使う．3.5mm ヘッドセットのマイクはヘッドホンの信号を電気的に拾うため，別のマイクを使う（エコーキャンセルは採らなかった）．
+**Notes**: The synchronous API holds the GIL during synthesis, so use the asyncio API. A 3.5mm headset microphone picks up the headphone signal electrically, so use a different microphone (echo cancellation was not adopted).
 
-## 8. 文字起こしモデルの版を固定する（2026-12-15）
+## 8. Pin the transcription model revision (2026-12-15)
 
-**結論**：Nano モデルは `NANO_REVISION` で版を固定して読み込む．
+**Decision**: Load the Nano model with its revision pinned by `NANO_REVISION`.
 
-**理由**：Hugging Face 上のモデルが頻繁に更新され，起動のたびに新しい版（約 0.9GB）がダウンロードされていた．Windows ではシンボリックリンクが使えず，版ごとに丸ごとコピーされる．
+**Reason**: The model on Hugging Face was updated frequently, and a new revision (about 0.9GB) was downloaded on every start. On Windows, symbolic links are not available, so each revision is copied in full.
 
-**採用しなかった案**：`HF_HUB_OFFLINE`（キャッシュが無い初回に困り，どの版を使うかも定まらない）．
+**Rejected alternatives**: `HF_HUB_OFFLINE` (breaks the first run when there is no cache, and does not determine which revision is used).
 
-## 9. エージェントへの届け方：Claude は Channels，Codex は PTY 注入（2026-12-15）
+## 9. How to deliver to the agent: Channels for Claude, PTY injection for Codex (2026-12-15)
 
-**結論**：Claude には Channels（`claude/channel` を宣言する stdio の MCP サーバーから `notifications/claude/channel` を送る）で届ける．Codex と，Channels が使えないときは PTY 注入を使う．
+**Decision**: Deliver to Claude through Channels (send `notifications/claude/channel` from a stdio MCP server that declares `claude/channel`). Use PTY injection for Codex and when Channels is not available.
 
-**経緯**：名前を正しく認識しても数分届かないことがあった．エージェントの会話ログと突き合わせると，送信待ちには入っていたが，入力欄が空でないと誤判定して待ち続けていた．Claude Code が返答後に表示する入力候補は灰色の文字色（dim ではない）で描かれ，dim だけを見る判定では「入力あり」に見える．ユーザーが入力して候補が消えると送られていた．
+**Background**: Sometimes a message did not arrive for minutes even though the name was recognized correctly. Comparing with the agent's conversation log showed that it was queued for sending but kept waiting because it misjudged the input field as not empty. The input suggestion Claude Code shows after replying is drawn in a gray text color (not dim), so a check that only looks at dim sees it as "has input". It was sent once the user typed and the suggestion disappeared.
 
-そもそもユーザーの入力と Volvex の送信が同じ入力欄を取り合うことが根本の難しさで，PTY 注入では送信が「ユーザーの発言」として履歴に混ざる．Channels は外部イベントをセッションに押し込むための仕組みで，作業中に届いたものは次のターンにまとめて渡される．
+The root difficulty is that the user's input and Volvex's sending compete for the same input field, and with PTY injection the sent text mixes into the history as "the user's message". Channels is a mechanism for pushing external events into a session, and anything that arrives while the agent is working is handed over together on the next turn.
 
-**採用しなかった案**
-- PTY 注入の改善だけ：Codex には必要だが，入力欄の取り合いは残る．
-- フックの `asyncRewake` で起こす：ドキュメントにある組み合わせではない．
-- Agent SDK や Codex app-server で独自の画面を作る：公式の TUI を捨てることになり，作業量が大きい．
-- Codex への外部入力：起動中の TUI に外から入る口がドキュメントに無い．
+**Rejected alternatives**
+- Only improve PTY injection: needed for Codex, but the competition for the input field remains.
+- Wake it with a hook's `asyncRewake`: not a combination described in the documentation.
+- Build our own screen with the Agent SDK or the Codex app-server: means giving up the official TUI, and is a lot of work.
+- External input to Codex: the documentation describes no way in from outside to a running TUI.
 
-**代償**：独自の Channels には `--dangerously-load-development-channels server:<name>` が必要で，起動のたびに確認が出る（ユーザーが答える）．Team / Enterprise では組織の `channelsEnabled` が必要．研究プレビューで仕様が変わりうる．
+**Cost**: A custom Channels server requires `--dangerously-load-development-channels server:<name>`, which shows a confirmation on every start (answered by the user). Team / Enterprise requires the organization's `channelsEnabled`. It is a research preview and the spec may change.
 
-**PTY 注入の判定の改善**：灰色の文字と `Try "…"` を空欄として扱い，入力欄は横線の直下の `❯` 行とする．Codex は送信後も文字が欄に残っていれば Enter を送り直す．
+**Improved PTY injection check**: Treat gray text and `Try "…"` as empty, and take the input field to be the `❯` line directly below the horizontal rule. For Codex, if text remains in the field after sending, send Enter again.
 
-## 10. 送るタイミングと Talk モード（2026-12-15）
+## 10. When to send, and Talk mode (2026-12-15)
 
-**結論**：送るタイミングは届け方と独立させ，キーワード・定期送信（N 秒）・ショートカットをそれぞれ設定できるようにする．「Agent may speak」は **Talk: Off / Auto / Always** に置き換える．
+**Decision**: Make when to send independent of how to deliver, with keywords, periodic sending (N seconds) and a shortcut each configurable. Replace "Agent may speak" with **Talk: Off / Auto / Always**.
 
-| 選択肢 | 動き |
+| Option | Behavior |
 |---|---|
-| Off | 常に Listen．名前を呼ばれれば届くが，AI は話さずテキストで返す |
-| Auto | 普段は Listen．名前を呼ばれるかショートカットで Talk に入り，AI が話し終えてから W 秒続きが無ければ Listen に戻る |
-| Always | 常に Talk．人間の発話をすぐに送り，AI も話してよい（1 対 1 の開発向け） |
+| Off | Always Listen. Called by name, the message is delivered, but the AI does not speak and replies in text |
+| Auto | Usually Listen. Enters Talk when called by name or via the shortcut, and returns to Listen if nothing follows for W seconds after the AI finishes speaking |
+| Always | Always Talk. Sends human speech immediately, and the AI may also speak (for one-on-one development) |
 
-**理由**：長い話の前に「続けてもよろしいですか？」と確認させたいが，返事の「はい」には名前が入らない．Talk 中は発話をすぐ送ることで対話が続く．
+**Reason**: We want the agent to ask "May I continue?" before a long explanation, but the reply "yes" does not contain the name. Sending speech immediately during Talk keeps the dialogue going.
 
-**採用しなかった案**
-- 沈黙 M 秒で送る：定期送信と Talk モードで足りる（YAGNI）．
-- `speak` の直前に `get_transcript` で最新を確認する：毎回 1〜2 秒遅れる．Talk 中は新しい発話が次のメッセージで届く．
-- 名前「Conversation」：長く，Listen と対にならない．「Speaking」は音声再生中の表示と紛らわしい．
+**Rejected alternatives**
+- Send after M seconds of silence: periodic sending and Talk mode are enough (YAGNI).
+- Check the latest with `get_transcript` right before `speak`: adds 1-2 seconds of delay every time. During Talk, new speech arrives in the next message.
+- The name "Conversation": long, and does not pair with Listen. "Speaking" is confusing with the indicator shown during audio playback.
 
-## 11. 発話の長さ（2026-12-15）
+## 11. Length of speech (2026-12-15)
 
-**結論**：基本は 2〜3 文．それ以上になるときは，要点を話してから「続けてもよろしいですか？」と確認する．内容を削って短くはしない．
+**Decision**: Basically 2-3 sentences. When it would be longer, say the main point and then ask "May I continue?". Do not shorten by cutting content.
 
-**理由**：一度に長く話されると聞き手が追いつけないが，詳しい説明が欲しい場面もある．
+**Reason**: Listeners cannot keep up when spoken to at length all at once, but there are situations that need a detailed explanation.
 
-## 12. プロファイル（2026-12-15）
+## 12. Profiles (2026-12-15)
 
-**結論**：挙動の設定（聞き取る音声，送るタイミング，Talk，声の出力先，議事録など）に名前を付けて自由に保存・切り替えできるようにする．会議と 1 対 1 の開発を既定で用意する．デバイスはプロファイルに含めず全体で共通にする．
+**Decision**: Allow behavior settings (which audio to listen to, when to send, Talk, voice output device, minutes, etc.) to be saved under a name and switched freely. Provide meeting and one-on-one development as defaults. Devices are not part of a profile and are shared globally.
 
-**理由**：会議と開発で必要な挙動が違い，中間のケースも多い．デバイスはマシン固有なのでプロファイルごとに持つと管理しにくい．
+**Reason**: Meetings and development need different behavior, and there are many cases in between. Devices are machine-specific, so keeping them per profile would be hard to manage.
 
-## 13. マイクの経路は Volvex が持つ（2026-12-15）
+## 13. Volvex owns the microphone path (2026-12-15)
 
-**結論**：Volvex がマイクを取り込み，AI の声と混ぜて仮想マイクに出し続ける．Settings で音声の経路を図で示し，各点の音量メーターを表示する．
+**Decision**: Volvex captures the microphone, mixes it with the AI's voice, and keeps outputting to the virtual microphone. Settings shows the audio path as a diagram with a level meter at each point.
 
-**理由**：Windows の「このデバイスを聴く」はマイクごとの設定が分かりにくく，経路が毎回混乱していた．macOS でも同じ構成で実現できる．
+**Reason**: Windows' "Listen to this device" is a per-microphone setting that is hard to understand, and the path was confusing every time. The same setup works on macOS.
 
-**代償**：Volvex が動いていない間は会議アプリのマイクが無音になる．遅延は数十 ms 増える見込み．別々のクロックのずれを補正する必要がある．
+**Cost**: While Volvex is not running, the meeting app's microphone is silent. Latency is expected to grow by tens of ms. Drift between separate clocks has to be compensated.
 
-## 14. キーバインド（2026-12-15）
+## 14. Key bindings (2026-12-15)
 
-**結論**：ウィンドウ内のショートカットだけにし，設定で変更できるようにする．既定は Talk now = Mod+Enter，Stop speaking = Mod+.（Mod は Windows で Ctrl，macOS で Cmd）．
+**Decision**: Use only in-window shortcuts, configurable in settings. Defaults are Talk now = Mod+Enter, Stop speaking = Mod+. (Mod is Ctrl on Windows, Cmd on macOS).
 
-**理由**：Mod+Enter は送信として一般的で，エージェントの TUI では改行に Shift+Enter を使うので奪っても困らない．Esc はエージェントの割り込みに使われる．Ctrl+Space は IME の切り替えに使われることがある．
+**Reason**: Mod+Enter is common for sending, and the agent's TUI uses Shift+Enter for newlines, so taking it costs nothing. Esc is used to interrupt the agent. Ctrl+Space is sometimes used to switch the IME.
 
-**採用しなかった案**：グローバルホットキー（今は不要．macOS ではアクセシビリティの許可が要る）．
+**Rejected alternatives**: Global hotkeys (not needed now; macOS requires the accessibility permission).
 
-## 15. 発話の切れ目まで待って送る（2026-12-15）
+## 15. Wait for a pause in speech before sending (2026-12-15)
 
-**結論**：キーワード / Talk 中 / 定期送信のどのきっかけでも，人の発話が `pause_seconds`（既定 1.5 秒）途切れるまで送らない．途切れたかはリスナーの状態で判定する（どの音源も発話中でなく，文字起こし待ちも無い）．閾値はきっかけとは独立に設定する．Send と議事録の依頼は待たない．
+**Decision**: For every trigger (keyword / during Talk / periodic sending), do not send until human speech has paused for `pause_seconds` (default 1.5 seconds). Whether speech has paused is judged from the listener's state (no source is mid-speech and nothing is waiting for transcription). The threshold is configured independently of the triggers. Send and the minutes request do not wait.
 
-**理由**：Talk 中は一文ごとに送られ，そのたびにエージェントが「黙っておく」と返して無駄が多かった．ひと続きの発言を 1 通にまとめれば返答の回数が減る．
+**Reason**: During Talk, each sentence was sent separately, and every time the agent replied "I'll stay quiet", which was wasteful. Bundling one continuous remark into one message reduces the number of replies.
 
-**採用しなかった案**：最後の発話が文字起こしされてから M 秒で送る（実装は簡単だが，長い発話の文字起こし中に送ってしまう）．独立した「沈黙 M 秒」トリガー（送信全体の条件にした方が単純）．会話が続くときの待ち時間の上限（定期送信が遅れるだけなので今は不要）．
+**Rejected alternatives**: Send M seconds after the last utterance is transcribed (simple to implement, but sends while a long utterance is still being transcribed). An independent "M seconds of silence" trigger (simpler as a condition on all sending). A cap on the wait when the conversation continues (only delays periodic sending, so not needed now).
 
-## 16. Talk now を Send now にし，ask をやめる（2026-12-15）
+## 16. Turn Talk now into Send now and drop ask (2026-12-15)
 
-**結論**：Talk now を Send now に改め，ボタンをトランスクリプトの下部に置く（ショートカット表記は出さない）．Send now は Talk に入り，未送信の発話を `talk` として待たずに送る．「今すぐ答えて」と依頼する `ask` は廃止する．設定キーは `[keys] send`．
+**Decision**: Rename Talk now to Send now and place the button at the bottom of the transcript (no shortcut label shown). Send now enters Talk and sends the unsent speech as `talk` without waiting. `ask`, which requested "answer right now", is removed. The setting key is `[keys] send`.
 
-**理由**：答えるかはエージェントの判断で足り，必ず答えさせたいときは端末に打てばよい．送るボタンは読んでいるトランスクリプトのそばにある方が自然．
+**Reason**: Whether to answer can be left to the agent's judgment, and when an answer is required the user can type in the terminal. A send button feels more natural next to the transcript being read.
 
-## 17. キーワードは全体で 1 つの一覧にする（2026-12-15）
+## 17. Keywords are one global list (2026-12-15)
 
-**結論**：エージェントごとの `aliases` をやめ，`[behavior] keywords` の一覧にする．既定は AI，Claude / クロード，Codex / コーデックス，ChatGPT / チャットGPT．Settings から編集できる．英数字のキーワードは単語単位で一致させる．
+**Decision**: Drop per-agent `aliases` in favor of a `[behavior] keywords` list. Defaults are AI, Claude / クロード, Codex / コーデックス, ChatGPT / チャットGPT. Editable from Settings. Alphanumeric keywords match on word boundaries.
 
-**理由**：会議では人は使っているエージェントに関係なく「AI」や知っている名前で呼ぶ．仕組みを 1 つにした方が単純で，画面から直せる．単語単位にしないと `AI` が `said` などに反応する．
+**Reason**: In meetings, people call it "AI" or by a name they know, regardless of which agent is in use. One mechanism is simpler and can be fixed from the screen. Without word boundaries, `AI` matches things like `said`.
 
-**代償**：「AI の導入について」のように話題に上るだけでも送られる．エージェントは頼まれていなければ黙るので，送る回数が増えるだけで済む．
+**Cost**: Messages are sent even when the word merely comes up as a topic, as in "about introducing AI". The agent stays quiet unless asked, so the only effect is more sends.
 
-## 18. talk_window を listen_after にする（2026-12-15）
+## 18. Rename talk_window to listen_after (2026-12-15)
 
-**結論**：`[behavior] talk_window` を `listen_after` に改め，Settings では送信のきっかけではなく Talk の項目（Auto: back to Listen after）に置く．
+**Decision**: Rename `[behavior] talk_window` to `listen_after`, and in Settings place it under Talk (Auto: back to Listen after) rather than the send triggers.
 
-**理由**：この値は送るきっかけではなく，Auto で Listen に戻るまでの時間だから．
+**Reason**: This value is not a send trigger but the time until Auto returns to Listen.
 
-## 19. 設定画面を 2 段にする（2026-12-15）
+## 19. Two-level settings screen (2026-12-15)
 
-**結論**：Settings は左に大項目（Audio / Trigger / Talk / Shortcuts），右にその項目を出し，右側だけをスクロールする．Talk のモードと声の設定は Talk にまとめる．項目名は短くし，説明は項目名へのホバーで出す（ブラウザ標準の `title` ではなく即時に出る自前のポップアップ）．キーワードとショートカットは 1 行に 1 つの一覧にする．
+**Decision**: Settings shows top-level sections on the left (Audio / Trigger / Talk / Shortcuts) and the selected section on the right, with only the right side scrolling. Talk's mode and voice settings are grouped under Talk. Item labels are short, and descriptions appear on hover over the label (a custom popup that appears instantly, not the browser's standard `title`). Keywords and shortcuts are lists with one per line.
 
-**理由**：項目が増えて 1 画面に収まらず，低いウィンドウでは上下が見切れていた．長い項目名と説明文が画面を埋めていた．一覧にすれば項目が増えても形が崩れない．
+**Reason**: As items grew they no longer fit on one screen, and the top and bottom were cut off in short windows. Long labels and descriptions filled the screen. A list keeps its shape as items are added.
 
-**採用しなかった案**：`title` 属性（表示まで約 1 秒かかり，見た目を合わせられない）．キーワードのカンマ区切り入力（長くなると読みにくく，1 語ずつ消せない）．
+**Rejected alternatives**: The `title` attribute (takes about 1 second to appear and cannot be styled to match). Comma-separated keyword input (hard to read when long, and words cannot be removed one at a time).
 
-## 20. 画面上部を軽くする（2026-12-15）
+## 20. Lighten the top of the screen (2026-12-15)
 
-**結論**：上部バーはアプリ全体のもの（接続状態，Settings）だけにする．Talk のモード（Off / Auto / Always）は Settings の Talk に移す．会議とエージェントの状態（エージェント，届け方，Listen / Talk，送信待ち）と，Speaking – stop，End meeting は中央パネルの上部にまとめる．聞き取りの一時停止／再開はトランスクリプトの上，Follow latest は Send now と同じ下の行に置き，見出しの行には何も置かない．Follow latest は上にスクロールすると OFF になり，ON にすると最下部へ移る（状態は保存しない）．
+**Decision**: The top bar holds only app-wide items (connection state, Settings). Talk's mode (Off / Auto / Always) moves to Talk in Settings. The meeting and agent state (agent, delivery method, Listen / Talk, pending send), Speaking – stop and End meeting are grouped at the top of the center panel. Pause / resume listening goes above the transcript, Follow latest goes on the bottom row with Send now, and nothing is placed on the heading row. Follow latest turns OFF when scrolling up and jumps to the bottom when turned ON (the state is not saved).
 
-**理由**：モードは会議中に頻繁には変えない．会議の状態と操作は会議の見出しのそばにある方が分かりやすい．聞き取りの操作はトランスクリプトに関わるのでそのそばに置く．過去の発言を読もうとスクロールしたときに最新へ引き戻されないようにする．
+**Reason**: The mode is not changed often during a meeting. The meeting's state and actions are easier to understand next to the meeting's heading. The listening controls concern the transcript, so they sit beside it. Scrolling up to read past remarks should not be pulled back to the latest.
 
-**採用しなかった案**：End meeting をサイドバーの会議項目に置く（見つけにくい），Send now の隣に置く（よく押すボタンの隣に終了操作が来る）．
+**Rejected alternatives**: Put End meeting on the meeting item in the sidebar (hard to find), put it next to Send now (an ending action next to a frequently pressed button).
 
-## 21. UI のホットリロード（`volvex app --dev`）（2026-12-15）
+## 21. UI hot reload (`volvex app --dev`) (2026-12-15)
 
-**結論**：`--dev` で Python が Vite の開発サーバーを起動し，ウィンドウはそれを開く．Vite は `/ws` を Python サーバーへ中継する．Python 側はホットリロードしない．
+**Decision**: With `--dev`, Python starts the Vite dev server and the window opens it. Vite proxies `/ws` to the Python server. The Python side does not hot reload.
 
-**理由**：UI の変更をアプリを再起動せずに確かめたい．コマンド 1 つで済み，React の状態も保たれる．Python 側はエージェントの PTY，聞き取り，文字起こしモデルを抱えており，再起動すると会議が終わる．
+**Reason**: We want to check UI changes without restarting the app. It takes one command, and React state is preserved. The Python side holds the agent's PTY, listening and the transcription model, and restarting it ends the meeting.
 
-**採用しなかった案**：Vite と `volvex app --port` を別々に起動する（毎回 2 つ起動し，ポートが固定になる）．`vite build --watch` と手動リロード（画面の状態が消える）．Python の自動再起動（会議中のエージェントが終了する）．
+**Rejected alternatives**: Start Vite and `volvex app --port` separately (two launches every time, and a fixed port). `vite build --watch` with manual reload (screen state is lost). Automatic Python restart (the agent in the meeting exits).
 
-## 22. 音声ルーターの作り（2026-12-15）
+## 22. How the audio router is built (2026-12-15)
 
-**結論**：13 の実装として `AudioRouter` を作る．アプリの起動中はずっと動かし，同じプロセスのスレッドで 48 kHz のストリームを開いたままにする．クロックのずれはマイクのバッファを 40 ms 前後に保つこと（溢れたら捨て，尽きたら無音で溜め直す）で吸収する．マイクを会議に流すかを `[voice] mic_to_meeting` で切り替えられるようにする．
+**Decision**: Build `AudioRouter` as the implementation of 13. Keep it running for the whole time the app is running, holding a 48 kHz stream open on a thread in the same process. Absorb clock drift by keeping the microphone buffer around 40 ms (drop when it overflows, refill with silence when it runs dry). Allow switching whether the microphone is sent to the meeting with `[voice] mic_to_meeting`.
 
-**理由**：会議の外でも会議アプリのマイクが生きている方が自然．スレッドなら音声合成とのやり取りが単純で，途切れは回数を数えて確かめられる．わずかなリサンプリングによる補正は，捨てる・埋めるで足りなければ加える．ミュートの切り替えは後のプッシュトゥトークの土台にもなる．
+**Reason**: It is more natural for the meeting app's microphone to stay alive outside meetings too. A thread keeps the exchange with speech synthesis simple, and dropouts can be verified by counting them. Correction by slight resampling will be added if dropping and filling is not enough. The mute toggle also lays the groundwork for a later push-to-talk.
 
-**採用しなかった案**：最初から別プロセスにする（音声の受け渡しが複雑になる．途切れが目立ったら移す），会議中だけ動かす（会議の外では会議アプリのマイクが無音になる），文字起こしと同じマイクのストリームを共有する（聞き取りの開始・停止とルーターの寿命が結び付く）．
+**Rejected alternatives**: A separate process from the start (passing audio becomes complex; move it if dropouts become noticeable), run only during meetings (the meeting app's microphone would be silent outside meetings), share the same microphone stream as transcription (ties the router's lifetime to starting and stopping listening).
 
-## 23. 音声の設定を経路図にする（2026-12-15）
+## 23. Make the audio settings a path diagram (2026-12-15)
 
-**結論**：Settings の Audio を音声の経路図にし，デバイスの選択は図のノードで行う（Meeting audio，Microphone，Virtual mic，Monitor）．各ノードにレベルメーターを付け，線の色で流れているか・止まっているか・失敗しているかを示し，取り違えやすいデバイスを警告する．Settings の大項目は Audio / Transcript / Behavior / Talk / Shortcuts にする（Transcript は言語・書き起こし方・発話の区切り，Behavior は送るきっかけと Back to Listen after，Talk は声）．Talk のモードは上部バーに戻す．「会議」のボタンは New session / End session と呼ぶ．
+**Decision**: Turn Audio in Settings into an audio path diagram, with devices selected on the diagram's nodes (Meeting audio, Microphone, Virtual mic, Monitor). Each node gets a level meter, line colors show whether audio is flowing, stopped or failing, and easily confused devices get a warning. The Settings sections become Audio / Transcript / Behavior / Talk / Shortcuts (Transcript is language, transcription style and utterance segmentation; Behavior is send triggers and Back to Listen after; Talk is the voice). Talk's mode goes back to the top bar. The "meeting" buttons are called New session / End session.
 
-**理由**：デバイスの設定が Audio と Talk に分かれ，どの音がどこへ流れるかが読み取れなかった．経路の上で選べば，選んだデバイスの役割と結果（メーター，警告）が同じ場所で分かる．Talk のモードは会議中に切り替えるので，Settings の奥ではなく常に見える場所に置く．Back to Listen after は送るきっかけと同じく会議中の振る舞いの設定．
+**Reason**: Device settings were split between Audio and Talk, and it was impossible to tell which sound went where. Choosing on the path shows the selected device's role and the result (meter, warnings) in the same place. Talk's mode is switched during meetings, so it belongs in an always-visible place rather than deep in Settings. Back to Listen after, like the send triggers, is a setting for behavior during a meeting.
 
-**採用しなかった案**：図は表示だけにして選択欄は従来どおり別に置く（同じデバイスが 2 か所に出る），メーターの値を常時 push する（Settings を開いていないときも WebSocket を流れ続ける），グラフ描画ライブラリを使う（ノードが 6 個の固定の図には過剰）．
+**Rejected alternatives**: Keep the diagram display-only with separate selection fields as before (the same device appears in two places), push meter values continuously (keeps flowing over the WebSocket even when Settings is not open), use a graph drawing library (overkill for a fixed diagram of 6 nodes).
 
-## 24. Talk mode の方針は起動時の指示で渡し，各ターンは状態だけを示す（2026-12-15）
+## 24. Pass the Talk mode policy in the startup instructions and show only the state each turn (2026-12-15)
 
-**結論**：エージェントの状態は Listen と Talk の 2 つで，UI の Talk mode（Off / Auto / Always）がどちらにいるかを決める（Off は常に Listen，Auto は自動で行き来，Always は常に Talk）．Talk の方針はモードで分ける：Auto の Talk は迷ったら黙り，Always は迷ったら話す（相づち・ノイズだけのときや明らかに他の人宛てのときは黙る）．方針は起動時の指示で一度渡し，各メッセージには状態（方針を数語添える）と送った理由だけを書く．UI のラベルは Talk から Talk mode にする．
+**Decision**: The agent has two states, Listen and Talk, and the UI's Talk mode (Off / Auto / Always) decides which one it is in (Off is always Listen, Auto switches automatically, Always is always Talk). The Talk policy differs by mode: Talk under Auto stays quiet when in doubt, Always speaks when in doubt (it stays quiet for backchannels or noise only, or when clearly addressed to someone else). The policy is passed once in the startup instructions, and each message contains only the state (with a few words of policy) and the reason it was sent. The UI label changes from Talk to Talk mode.
 
-**理由**：Auto と Always の Talk に同じ依頼文（迷ったら黙る）を送っていたため，Always でもエージェントが黙りがちで，どちらのモードかも伝わっていなかった．方針は会議を通じて変わらないので指示に置き，毎回の文を短くする．モードは会議中に変わりうるので状態は毎回示す．Always を 1 対 1 用とは限定しない．
+**Reason**: The same request text (stay quiet when in doubt) was sent for Talk under both Auto and Always, so the agent tended to stay quiet even in Always, and which mode it was in was not conveyed. The policy does not change during a meeting, so it goes in the instructions and keeps each message short. The mode can change during a meeting, so the state is shown every time. Always is not limited to one-on-one use.
 
-**採用しなかった案**：毎ターン方針の全文を送る（長く，指示と重複する），モード名だけを送る（名前から振る舞いを推測させることになる），Always で自分（me）の発言にだけ必ず答える（Always は話し相手を問わない設定）．
+**Rejected alternatives**: Send the full policy every turn (long, and duplicates the instructions), send only the mode name (leaves the agent to infer behavior from the name), in Always, always answer only my own (`me`) remarks (Always is a setting that does not care who is speaking).
 
-## 25. Python 3.14 と依存の更新（2026-12-15）
+## 25. Python 3.14 and dependency updates (2026-12-15)
 
-**結論**：Python を 3.14 にし（`requires-python = ">=3.14"`，`.python-version`），直接の依存の下限をその時点の最新版に上げる．transformers は Cohere Transcribe 2（`cohere_asr`）を含むリリース 5.27.1 が出たので，main のコミット固定をやめてリリースに切り替える．
+**Decision**: Move to Python 3.14 (`requires-python = ">=3.14"`, `.python-version`) and raise the lower bounds of direct dependencies to the latest versions at that time. transformers released 5.27.1, which includes Cohere Transcribe 2 (`cohere_asr`), so stop pinning a main commit and switch to the release.
 
-**理由**：開発中で後方互換は不要なので，最新の Python と依存に揃えておく方が後の更新が小さい．3.14 で依存がすべて入り（pywebview の Windows バックエンドの pythonnet 3.2，torch 2.15，VOICEVOX CORE の abi3 wheel を含む），テスト・VAD・文字起こしが動くことを確かめた．リリースに切り替えれば，コミット固定の理由（未リリースの機能）がなくなる．
+**Reason**: We are in active development and do not need backward compatibility, so staying on the latest Python and dependencies keeps later updates small. Confirmed that all dependencies install on 3.14 (including pythonnet 3.2 for pywebview's Windows backend, torch 2.15, and VOICEVOX CORE's abi3 wheel), and that tests, VAD and transcription work. Switching to the release removes the reason for the commit pin (unreleased features).
 
-**採用しなかった案**：3.13 に留める（3.14 で動かない依存がなかった），transformers のコミット固定を続ける（リリースに含まれたので不要）．
+**Rejected alternatives**: Stay on 3.13 (no dependency failed on 3.14), keep the transformers commit pin (unnecessary now that it is in a release).
 
-## 26. 経路図を IN / OUT に分け，モニターは会議のスピーカーで鳴らす（2026-12-15）
+## 26. Split the path diagram into IN / OUT and play the monitor on the meeting speaker (2026-12-15)
 
-**結論**：Settings の Audio の経路図を，Volvex に入ってくる音（IN），Volvex の中，Volvex が流す音（OUT）の 3 列にし，ノードを声の名前（Others' voice / Your voice / Agent voice，To the meeting / To you）で呼ぶ．モニターは Agent voice の To you トグルにし，流す先は Others' voice のスピーカー（`[audio] speaker`）とする．`[voice] monitor_device` は廃止する．
+**Decision**: Make the path diagram in Settings' Audio three columns: sound coming into Volvex (IN), inside Volvex, and sound Volvex sends out (OUT), and name the nodes after voices (Others' voice / Your voice / Agent voice, To the meeting / To you). The monitor becomes Agent voice's To you toggle, and its destination is Others' voice's speaker (`[audio] speaker`). `[voice] monitor_device` is removed.
 
-**理由**：入力と出力が混ざって見え，Meeting audio や Microphone というデバイス名からは何の音かが分かりにくかった．会議の音を聞いているスピーカーと AI の声を聞きたいスピーカーは同じなので，別の設定は要らない．同じスピーカーのループバックに AI の声が入る問題は，再生中にループバックを無音にする既存の仕組みで防げる．
+**Reason**: Inputs and outputs looked mixed, and device names like Meeting audio or Microphone did not tell what sound they carried. The speaker for hearing the meeting and the speaker for hearing the AI's voice are the same, so a separate setting is not needed. The problem of the AI's voice entering the loopback of the same speaker is prevented by the existing mechanism that silences the loopback during playback.
 
-**採用しなかった案**：Microphone を Your mic と呼ぶ（3 つの音源を声の名前で揃える方が流れが読める），モニターの出力先を別に選べるままにする（使い分ける場面がない）．
+**Rejected alternatives**: Call Microphone "Your mic" (naming all three sources after voices makes the flow readable), keep the monitor's output device separately selectable (there is no situation to use different ones).
 
-## 27. 仮想マイクの選択を仮想デバイスに絞り，マイクのミュートをなくす（2026-12-15）
+## 27. Limit the virtual microphone choices to virtual devices and remove microphone mute (2026-12-15)
 
-**結論**：To the meeting で選べるデバイスを仮想ケーブルの入口（名前に VB-Audio / CABLE / BlackHole を含むスピーカー）に絞り，会議アプリで選ぶマイクの案内はそのデバイス名の Input を Output に置き換えて出す．マイクを会議に流さない切り替え（`[voice] mic_to_meeting`，経路図の Send）は削除する．To you は Agent voice から To you への線上のスイッチにする．
+**Decision**: Limit the devices selectable for To the meeting to virtual cable entry points (speakers whose name contains VB-Audio / CABLE / BlackHole), and guide which microphone to choose in the meeting app by replacing Input with Output in that device name. Remove the switch that stops sending the microphone to the meeting (`[voice] mic_to_meeting`, Send on the path diagram). To you becomes a switch on the line from Agent voice to To you.
 
-**理由**：普通のスピーカーを選ぶと声が会議に届かず，固定の案内（CABLE Output）も他の仮想ケーブルでは誤りになる．ミュートが意味を持つのは「自分だけ黙り AI には話させる」場面だけで，会議中にすぐ押す操作なのに Settings にあっても使われない（YAGNI）．線上のスイッチなら，経路が切れることが図のまま読める．
+**Reason**: Choosing a normal speaker means the voice never reaches the meeting, and a fixed hint (CABLE Output) would be wrong for other virtual cables. Mute only matters when "I stay quiet but let the AI speak", and it is an action pressed instantly during a meeting, so it goes unused in Settings (YAGNI). A switch on the line lets the diagram itself show that the path is cut.
 
-**採用しなかった案**：仮想マイクを固定して選べなくする（CABLE-A / B などを使い分けられない），ミュートをメイン画面に移す（必要になったらプッシュトゥトークと合わせて作る）．
+**Rejected alternatives**: Fix the virtual microphone and make it unselectable (cannot choose between CABLE-A / B and so on), move mute to the main screen (build it together with push-to-talk when needed).
 
 
-## 28. 入力の選択肢から仮想ケーブルを外し，既定スピーカーの警告をやめる（2026-12-16）
+## 28. Remove virtual cables from the input choices and drop the default speaker warning (2026-12-16)
 
-**結論**：Others' voice と Your voice の選択肢から仮想ケーブル（To others に出すもの）を外す．Windows の既定のスピーカーが仮想ケーブルであることへの警告は削除し，Others' voice か Your voice が実際に仮想デバイスになる場合（「Default」がそれを指す場合）だけ短く警告する．
+**Decision**: Remove virtual cables (those used for To others) from the choices for Others' voice and Your voice. Remove the warning that Windows' default speaker is a virtual cable, and show a short warning only when Others' voice or Your voice actually resolves to a virtual device (when "Default" points to one).
 
-**理由**：VB-CABLE を入れると Windows の既定が CABLE Input になることが多く，Volvex の経路が正しくても警告が出続けていた．仮想ケーブルは To others 専用なので，入力の側に出す意味がない．Others' voice のスピーカーは To you の出力先でもあるので，そこが仮想ケーブルを指すときの警告は残す．
+**Reason**: Installing VB-CABLE often makes CABLE Input the Windows default, and the warning kept appearing even when Volvex's path was correct. Virtual cables are only for To others, so offering them on the input side is meaningless. Others' voice's speaker is also the destination of To you, so the warning when it points to a virtual cable is kept.
 
-**採用しなかった案**：既定スピーカーの警告を残す（Volvex の経路と無関係な誤報），「Default」が仮想ケーブルを指すとき選択肢から Default を消す（`""` の意味が状況で変わり分かりにくい）．
+**Rejected alternatives**: Keep the default speaker warning (a false alarm unrelated to Volvex's path), remove Default from the choices when "Default" points to a virtual cable (the meaning of `""` would change with the situation, which is confusing).
 
-To others の説明も，デバイス名から作った案内（CABLE Input → CABLE Output）をやめ，「仮想ケーブルのもう一端を会議アプリのマイクに選ぶ」という一般的な文にする．仮想ケーブルの名前は OS や製品で違い（macOS の BlackHole は入口と出口が同じ名前），名前の置き換えでは誤った案内になりうるため．
+The To others description also drops the hint built from the device name (CABLE Input → CABLE Output) in favor of the general sentence "choose the other end of the virtual cable as the meeting app's microphone". Virtual cable names differ by OS and product (macOS's BlackHole uses the same name for entry and exit), so replacing names can give wrong guidance.
 
-## 29. 作業ディレクトリを毎回選ばせ，文字起こしは Volvex 側に置く（2026-12-16）
+## 29. Have the user choose the working directory every time, and keep transcripts on the Volvex side (2026-12-16)
 
-**結論**：New session では記録の root ではなく，エージェントが動く **作業ディレクトリ** を選ぶ．既定値は持たず，最近使ったフォルダと Claude Code / Codex で信頼済みのフォルダ（隠しフォルダと AppData の下を除く）を候補に出し，ほかはアプリ内のフォルダブラウザで選ぶ．文字起こしは `~/.volvex/sessions/<日時>-<タイトル>/` に置き，エージェントには `get_transcript`（番号でページ送り）で読ませる．`[recording] root` は削除し，最近使ったフォルダは `[sessions] recent` に移す．
+**Decision**: New session chooses the **working directory** where the agent runs, not the record root. There is no default; recently used folders and folders trusted by Claude Code / Codex (excluding hidden folders and those under AppData) are offered as candidates, and anything else is chosen with an in-app folder browser. Transcripts go in `~/.volvex/sessions/<datetime>-<title>/`, and the agent reads them with `get_transcript` (paged by number). `[recording] root` is removed, and recently used folders move to `[sessions] recent`.
 
-**理由**：Volvex は会議だけでなく 1 対 1 の開発にも使い，そのときの作業ディレクトリはリポジトリになる．root の下に記録フォルダを作るとリポジトリが散らかり，既定の root で起動するとエージェントが意図しない場所で動く．文字起こしを作業ディレクトリの外に置いても，MCP で読ませれば許可確認は増えない．OS のフォルダ選択ダイアログは `--browser` で使えないので，アプリ内で選ぶ．
+**Reason**: Volvex is used not only for meetings but also for one-on-one development, where the working directory is a repository. Creating record folders under a root clutters the repository, and starting in a default root makes the agent run in an unintended place. Keeping transcripts outside the working directory adds no permission prompts if the agent reads them over MCP. The OS folder picker dialog is not available with `--browser`, so the choice is made in the app.
 
-**採用しなかった案**：作業ディレクトリの中の `.volvex/` に記録を置き `.gitignore` で隠す（git に載せたいリポジトリもあり，置き場所の判断を Volvex が固定してしまう），記録を root 直下に置く今の方式を続ける（リポジトリを汚す），OS のフォルダ選択ダイアログ（`--browser` で使えない）．
+**Rejected alternatives**: Put records in `.volvex/` inside the working directory and hide them with `.gitignore` (some repositories want them in git, and Volvex would be fixing the placement decision), keep the current approach of putting records directly under the root (pollutes repositories), the OS folder picker dialog (not available with `--browser`).
 
-## 30. 終了時は議事録ではなく「締め」をエージェントとユーザーで決める（2026-12-16）
+## 30. At the end, the agent and user decide on a "wrap-up" instead of minutes (2026-12-16)
 
-**結論**：End session は確認ダイアログを経て，エージェントに締め（wrap-up）を頼む．エージェントはセッションの内容から残す記録（議事録，作業ログ，無しも可）を判断し，作業ディレクトリのルール（CLAUDE.md，AGENTS.md，スキル，既存の記録フォルダと命名）に従って場所・名前・内容を提案する．ユーザーが端末で承認・修正し，エージェントが書いたら MCP の `finish_session(files)` で Volvex に知らせ，Volvex がエージェントを終了してセッションを閉じる．`[minutes]` は `[wrap_up]` に置き換え，`minutes.md` の決め打ちをやめる．
+**Decision**: End session goes through a confirmation dialog and then asks the agent for a wrap-up. The agent judges from the session's content what record to keep (minutes, a work log, or none) and proposes its location, name and content following the working directory's rules (CLAUDE.md, AGENTS.md, skills, existing record folders and naming). The user approves or amends in the terminal, and once the agent has written it, it notifies Volvex with MCP's `finish_session(files)`, and Volvex exits the agent and closes the session. `[minutes]` is replaced by `[wrap_up]`, and the hard-coded `minutes.md` is dropped.
 
-**理由**：記録の種類と置き場所はリポジトリごとに違う（議事録フォルダに `{yyyyMMddHHmmss}_{theme}.md` で置く，`devlog/` に作業ログを残す，など）．git に載せるかどうかもそのルールで決まるので，Volvex が一律に決めるより，ルールを読めるエージェントに提案させ，ユーザーが承認する方が合う．終わりを Volvex がファイルの有無で推測せず，エージェントが明示的に知らせることで，提案と修正のやり取りが何往復しても途中で閉じない．
+**Reason**: The kind of record and where to put it differ per repository (minutes in a minutes folder as `{yyyyMMddHHmmss}_{theme}.md`, a work log in `devlog/`, etc.). Whether it goes in git is also decided by those rules, so rather than Volvex deciding uniformly, it fits better to let the agent, which can read the rules, propose and the user approve. Because the agent signals the end explicitly instead of Volvex guessing from the presence of files, the session does not close midway no matter how many rounds of proposals and amendments there are.
 
-**採用しなかった案**：`minutes.md` を記録フォルダに書かせる今の方式（開発の作業ログに合わず，リポジトリのルールを無視する），git に載せるか ignore するかも毎回提案させる（ルールに従えば決まり，必要ならユーザーが指示する），締めの後もエージェントを残す（締めの合意までを End の流れに含めれば不要）．
+**Rejected alternatives**: The current approach of having it write `minutes.md` into the record folder (does not fit development work logs, and ignores the repository's rules), also having it propose every time whether to commit to git or ignore (the rules decide it, and the user instructs if needed), keep the agent running after the wrap-up (unnecessary if the End flow includes reaching agreement on the wrap-up).
 
-## 31. コードの meeting を session に改名する（2026-12-17）
+## 31. Rename meeting to session in the code (2026-12-17)
 
-**結論**：画面と docs に合わせ，コードの名前も session に揃える．`meeting.py` → `sessions.py`（`SessionManager`，`Session`），`MeetingLog` → `SessionLog`，UI と通信の `start_meeting` / `end_meeting` / `meeting` イベントなどを `session` に，UI の `meeting-list.tsx` / `new-meeting-dialog.tsx` を `session-list.tsx` / `new-session-dialog.tsx` に．会議アプリや会議の音声を指す言葉（meeting app など）はそのまま．聞き取り中の相手の声のレベルは `others` と呼ぶ．
+**Decision**: Align the code's names with session, as on screen and in the docs. `meeting.py` → `sessions.py` (`SessionManager`, `Session`), `MeetingLog` → `SessionLog`, the UI and protocol's `start_meeting` / `end_meeting` / `meeting` events and so on to `session`, and the UI's `meeting-list.tsx` / `new-meeting-dialog.tsx` to `session-list.tsx` / `new-session-dialog.tsx`. Words that refer to the meeting app or meeting audio (meeting app, etc.) stay as they are. The level of the other party's voice while listening is called `others`.
 
-**理由**：Volvex は会議にも 1 対 1 の作業にも使うので，コードだけ meeting のままだと docs との対応が取りにくい．モジュール名を `session.py` にしないのは，エージェントのプロセスを扱う `session/` パッケージと衝突するため．
+**Reason**: Volvex is used for both meetings and one-on-one work, so leaving only the code as meeting makes it hard to map to the docs. The module is not named `session.py` because it would collide with the `session/` package that handles the agent's process.
 
-**採用しなかった案**：画面の表記だけを変えてコードは残す（名前の対応を docs で説明し続けることになる）．
+**Rejected alternatives**: Change only the on-screen wording and keep the code (the docs would have to keep explaining the name mapping).
 
-## 32. 途切れの警告は直近 10 秒に増えたときだけ出す（2026-12-17）
+## 32. Show the dropout warning only when dropouts increased in the last 10 seconds (2026-12-17)
 
-**結論**：Settings → Audio の途切れの警告は，経路を開いてからの累計ではなく，直近 10 秒に増えた回数（足りなくなった回数と捨てた回数の合計）が 1 以上のときだけ出す．数えるのは UI 側で，0.1 秒ごとに受け取る累計の差を取る．
+**Decision**: The dropout warning in Settings → Audio is shown not from the cumulative count since the path was opened, but only when the count added in the last 10 seconds (the sum of underruns and drops) is 1 or more. The counting is done in the UI, taking the difference of the cumulative counts received every 0.1 seconds.
 
-**理由**：実機では累計が gaps 25 / skips 38 になっていたが，Settings を開いている間は増えなかった．起動時やデバイスの切り替え直後の途切れが累計に残り続け，今起きていない問題を警告していた．
+**Reason**: On the real machine the cumulative count was gaps 25 / skips 38, but it did not grow while Settings was open. Dropouts at startup or right after switching devices stayed in the cumulative count, warning about a problem that was no longer happening.
 
-**採用しなかった案**：マイクのバッファを 40 ms から広げる（実際に途切れが聞こえるかを確かめてから，遅延と引き換えに検討する），コア側で時間窓を持つ（表示の都合なので UI で足りる）．
+**Rejected alternatives**: Widen the microphone buffer beyond 40 ms (consider it, at the cost of latency, after confirming whether dropouts are actually audible), keep a time window in the core (it is a display concern, so the UI is enough).
 
-## 33. プロファイルは作らない（2026-12-17）
+## 33. No profiles (2026-12-17)
 
-**結論**：会議用と開発用で設定を名前付きで保存して切り替えるプロファイルは作らない．
+**Decision**: Do not build profiles that save named settings for meetings and development and switch between them.
 
-**理由**：使い分けで実際に変えたくなるのは Talk mode だけで，メイン画面ですぐ切り替えられる．送信のきっかけや待ち時間は一度決めればほとんど変えない（YAGNI）．設定を頻繁に変えに行く不便が出たら改めて検討する．
+**Reason**: The only thing we actually want to change between uses is Talk mode, which can be switched instantly on the main screen. Send triggers and wait times are rarely changed once set (YAGNI). Reconsider if frequently changing settings becomes a nuisance.
 
-**採用しなかった案**：設定一式を名前付きで保存して切り替える（今は切り替える対象が Talk mode しかない）．
+**Rejected alternatives**: Save a full set of settings under a name and switch between them (right now Talk mode is the only thing to switch).
 
-## 34. 閉じたセッションを Resume できるようにする（2026-12-17）
+## 34. Allow resuming a closed session (2026-12-17)
 
-**結論**：閉じたセッションの中央パネルに Resume を置き，同じセッションを開き直す．エージェントの会話 ID を記録フォルダの `session.json` に控え，Claude は起動時に `--session-id` で ID を渡して `--resume` で，Codex は指示文に入れた印を会話記録（rollout）から探して `resume` で再開する．`session.json` は起動時に読み込み，再起動後も一覧に並べる．一覧から消す「Remove from list」は，消さずにしまう Archive（折りたたみの Archived から Unarchive で戻せる）に置き換える．
+**Decision**: Put Resume in the center panel of a closed session to reopen the same session. Record the agent's conversation ID in the record folder's `session.json`; Claude is passed the ID with `--session-id` at launch and resumed with `--resume`, and Codex is resumed with `resume` after finding a marker included in the instructions in its conversation record (rollout). `session.json` is loaded at startup, so sessions stay in the list after a restart. "Remove from list", which removed a session from the list, is replaced by Archive, which tucks it away without deleting it (restorable with Unarchive from the collapsible Archived section).
 
-**理由**：開発を同じ会話の続きから再開したり，会議の内容を後から振り返ったりしたい．文字起こしの本文にはエージェントの会話 ID が無いので，Volvex が起動時に控えるしかない．ID はエージェントの起動コマンドに足す引数で扱うので，引数をそのまま渡すラッパーコマンドでも，ラッパー固有の処理を持たずに再開できる．過去のセッションを並べ続けると一覧が長くなるので，消すのではなくしまえるようにした．
+**Reason**: We want to resume development from the continuation of the same conversation, and to look back at a meeting's content later. The transcript body has no agent conversation ID, so Volvex has to record it at launch. The ID is handled through arguments appended to the agent's launch command, so even a wrapper command that passes its arguments through can resume without any wrapper-specific handling. Keeping past sessions listed makes the list long, so they can be tucked away instead of deleted.
 
-**採用しなかった案**：新しいセッションとして始めて前回へのリンクだけ持つ（記録が分かれ，同じ作業の続きにならない），起動中に閉じたセッションだけ Resume できる（再起動すると消え，翌日の再開や後日の振り返りに使えない），New session に「過去のセッションを開く」を置く（閉じたセッションの画面から直接再開したい），Codex で `resume --last` を使う（同じフォルダで別に使った会話を拾う），ラッパーコマンド側の記録から ID を引く（Volvex がラッパーに依存する）．
+**Rejected alternatives**: Start as a new session holding only a link to the previous one (the records split and it is not a continuation of the same work), allow Resume only for sessions closed while the app is running (lost on restart, so unusable for resuming the next day or looking back later), put "Open a past session" in New session (we want to resume directly from the closed session's screen), use `resume --last` in Codex (picks up a conversation used separately in the same folder), look up the ID from the wrapper command's records (Volvex would depend on the wrapper).
 
-## 35. 声でセッションを終え，締めも声でやり取りする（2026-12-17）
+## 35. End the session by voice and conduct the wrap-up by voice too (2026-12-17)
 
-**結論**：MCP に `end_session` を加え，ユーザーが声で頼むとエージェントが呼んでセッションを終え，締めに入る（結果として締めの指示を返す）．締めの間は，ボタンで終えた場合も含めて聞き取りを続け，ユーザー（`me`）の発話を `wrapping` として届け，`speak` も許す．聞き取りはセッションが閉じたときに止める．End without wrap-up は従来どおり聞き取りを止めてから閉じる．
+**Decision**: Add `end_session` to MCP; when the user asks by voice, the agent calls it to end the session and enter the wrap-up (it returns the wrap-up instructions as its result). During the wrap-up, including when ended with the button, listening continues, the user's (`me`) speech is delivered as `wrapping`, and `speak` is allowed. Listening stops when the session closes. End without wrap-up stops listening and then closes, as before.
 
-**理由**：1 対 1 の作業を声で進めていると，終わりも声で済ませたい．終わらせるところだけ声にしても，締めの承認を端末に打つことになるので，締めの間も聞き取りと発話を続ける．誤って終わらせる心配は，ツールの説明と指示文で「ユーザーがこのセッションの終了をはっきり頼んだときだけ」と限り，締めの提案と承認を挟むこと，閉じても Resume で戻せることで抑える．
+**Reason**: When working one-on-one by voice, we want to finish by voice too. Making only the ending voice-driven would still require typing the wrap-up approval in the terminal, so listening and speaking continue during the wrap-up. The risk of ending by mistake is limited by restricting it in the tool description and instructions to "only when the user clearly asks to end this session", by the wrap-up proposal and approval in between, and by the ability to come back with Resume after closing.
 
-**採用しなかった案**：ツールはボタンと同じにして締めは端末で行う（声だけで完結しない），締めなしで終えるツールも用意する（記録が要らなければ締めで「無し」と答えれば足りる），締めの間は `others` の発話も届ける（会議の後に聞こえる声は締めの相手ではない），声で終えるときに確認ダイアログを出す（声だけで完結しない．Resume で戻せる）．
+**Rejected alternatives**: Make the tool the same as the button and do the wrap-up in the terminal (not completable by voice alone), also provide a tool that ends without wrap-up (if no record is needed, answering "none" in the wrap-up is enough), also deliver `others` speech during the wrap-up (voices heard after a meeting are not the wrap-up's counterpart), show a confirmation dialog when ending by voice (not completable by voice alone; Resume can bring it back).
 
-## 36. 閉じたセッションは入力を止め，live でない画面では聞き取りと声の操作を出さない（2026-12-17）
+## 36. Stop input in closed sessions, and hide listening and voice controls on screens that are not live (2026-12-17)
 
-**結論**：閉じたセッションの端末は入力を受け付けず（`disableStdin`），少し暗くする．聞き取りの一時停止／再開と ■ Speaking – stop は，live のセッション（締めの間を含む）を表示しているときだけ出す．同時に動くセッションは 1 つのままにする．
+**Decision**: A closed session's terminal does not accept input (`disableStdin`) and is slightly dimmed. Pause / resume listening and ■ Speaking – stop are shown only while displaying the live session (including during the wrap-up). Only one session runs at a time, as before.
 
-**理由**：閉じたセッションの端末にエージェントの最後の画面が残り，入力できそうに見えて実際は入力が捨てられていた．閉じたセッションを見ていると，聞き取りの操作がそのセッションのものに見えた．
+**Reason**: The agent's last screen remained in a closed session's terminal, looking as if it accepted input while input was actually discarded. When viewing a closed session, the listening controls looked as if they belonged to that session.
 
-**採用しなかった案**：端末に「終了しました」の帯と Resume を重ねる（ヘッダーの Resume と状態表示で足りる），複数のセッションを同時に動かして聞き取りを持つセッションを切り替える（今は 1 つで足りる），閉じたセッションから押すと live のセッションを閉じて乗っ取る（意図せず閉じる危険がある）．
+**Rejected alternatives**: Overlay an "Ended" band and Resume on the terminal (the Resume in the header and the state display are enough), run several sessions at once and switch which one holds listening (one is enough now), pressing from a closed session closes and takes over the live session (risk of closing it unintentionally).
 
-## 37. 文字起こしはセッションを開いたときに送る（2026-12-17）
+## 37. Send the transcript when a session is opened (2026-12-17)
 
-**結論**：UI につないだときの `snapshot` から文字起こしを外し，セッションを初めて表示したときに `load_transcript` で送る．まだ読み込んでいないセッションの `utterance` は UI が捨て，開いたときにまとめて受け取る．
+**Decision**: Remove the transcript from the `snapshot` sent when the UI connects, and send it with `load_transcript` the first time a session is displayed. The UI discards `utterance` for sessions not yet loaded and receives them all at once when opened.
 
-**理由**：再起動後も過去のセッションを並べるようになり，つなぐたびに全セッションの文字起こし（各 2000 発話まで）を送ると，セッションが増えるほど起動と再接続が重くなる．
+**Reason**: Now that past sessions are listed after a restart, sending every session's transcript (up to 2000 utterances each) on every connection makes startup and reconnection heavier as sessions accumulate.
 
-**採用しなかった案**：live のセッションの分だけ `snapshot` に含める（開いたときに読む一つの仕組みで足りる），Python 側でも文字起こしを開くまで読まない（今の件数では起動時の読み込みは問題にならない）．
+**Rejected alternatives**: Include only the live session's transcript in `snapshot` (one mechanism of loading on open is enough), have the Python side also not read transcripts until opened (with the current volume, loading at startup is not a problem).
 
-## 38. `volvex install` でビルド・声・スタートメニューをまとめる（2026-12-17）
+## 38. `volvex install` bundles the build, the voice and the Start menu (2026-12-17)
 
-**結論**：`uv run volvex install` で，UI のビルド，VOICEVOX のダウンロード（無いときだけ），スタートメニューの「Volvex」の作成を順に行う．ショートカットはこのチェックアウトの環境の `volvex-app`（`[project.gui-scripts]`，コンソールを開かない）を指し，出力は `~/.volvex/app.log` に書く．`volvex voice-setup` は `install` に吸収して無くす．
+**Decision**: `uv run volvex install` builds the UI, downloads VOICEVOX (only if missing), and creates the "Volvex" Start menu entry, in that order. The shortcut points to `volvex-app` in this checkout's environment (`[project.gui-scripts]`, opens no console), and output is written to `~/.volvex/app.log`. `volvex voice-setup` is absorbed into `install` and removed.
 
-**理由**：毎回 `uv run volvex app` を打たずに，`make install` の後にスタートメニューから開くのと同じ体験にしたい．声のセットアップも一度だけの準備なので同じコマンドにまとめる．VOICEVOX のダウンローダーは端末で利用規約への同意を求めるので，コマンドで行うのが自然．
+**Reason**: Instead of typing `uv run volvex app` every time, we want the same experience as opening from the Start menu after `make install`. Voice setup is also a one-time preparation, so it goes into the same command. The VOICEVOX downloader asks for agreement to its terms of use in the terminal, so doing it from a command is natural.
 
-**採用しなかった案**：`uv tool install` でどこからでも `volvex` を使えるようにする（別の環境に torch などを入れ直し，起動はコマンドのまま），exe にまとめる（依存が大きく，更新のたびに作り直す），アプリを開いたときに VOICEVOX のセットアップをポップアップで促し，アプリ内の端末でダウンローダーを動かす（いったん見送り．`install` で足りる），Settings にショートカットを作るボタンを置く（一度だけの作業なのでコマンドで足りる）．
+**Rejected alternatives**: Make `volvex` usable from anywhere with `uv tool install` (reinstalls torch and the rest into another environment, and launching is still a command), bundle into an exe (large dependencies, rebuilt on every update), prompt for VOICEVOX setup with a popup when the app opens and run the downloader in an in-app terminal (deferred for now; `install` is enough), put a button in Settings to create the shortcut (a one-time task, so a command is enough).
 
-## 39. アプリのアイコンはスペクトラムアナライザーで描いた V（2026-12-17）
+## 39. The app icon is a V drawn with a spectrum analyzer (2026-12-17)
 
-**結論**：アイコンは，暗い角丸の地に，5 本のスペクトラムアナライザーのバーで V を描いたもの．バーはブロックを積んだ淡い緑（`#9ccf9f`）で，先端のピークホールドだけを UI のアクセントの琥珀色（`#e0a458`）にする．地は端まで敷き，角の半径は 32．元は `ui/public/favicon.svg`（UI のファビコン）で，そこから各サイズを描いた `ui/public/volvex.ico` をスタートメニューのショートカットとウィンドウ（`webview.start(icon=…)`）に使う．Windows ではプロセスの AppUserModelID を `Volvex` にし，Python の起動用ファイルではなく Volvex のボタンとアイコンでタスクバーに出す．
+**Decision**: The icon is a V drawn with 5 spectrum analyzer bars on a dark rounded-square background. The bars are a pale green made of stacked blocks (`#9ccf9f`), with only the peak hold at the tip in the UI's amber accent (`#e0a458`). The background extends to the edges, with a corner radius of 32. The source is `ui/public/favicon.svg` (the UI's favicon), and `ui/public/volvex.ico`, drawn from it at each size, is used for the Start menu shortcut and the window (`webview.start(icon=…)`). On Windows, the process's AppUserModelID is set to `Volvex` so that the taskbar shows Volvex's button and icon rather than Python's launcher.
 
-**理由**：声を聞いて話すアプリなので，V と音声を一つの形にしたい．琥珀色の先端を結ぶと V になり，小さいサイズでも形が残るよう本数を 5 本に絞ってブロックを大きくした．緑が強いと琥珀色の V が埋もれるので淡くした．
+**Reason**: It is an app that listens to and speaks with voices, so we want V and audio in one shape. Connecting the amber tips forms the V, and the bar count was cut to 5 with larger blocks so the shape survives at small sizes. A strong green buries the amber V, so it was made pale.
 
-**採用しなかった案**：Vim に似る緑の菱形や太いセリフの V，V に音の波を添える（16px で波がつぶれる），二色の V（声と結びつかない），吹き出しの V（ありふれる），7〜9 本のバー（小さいサイズで細かすぎる）．
+**Rejected alternatives**: A green diamond resembling Vim or a heavy serif V, a V with a sound wave (the wave collapses at 16px), a two-color V (no link to voice), a speech-bubble V (commonplace), 7-9 bars (too fine at small sizes).
 
-## 40. アイコンの地を透明にし，ブロックを大きくする（2026-12-17）
+## 40. Make the icon background transparent and the blocks larger (2026-12-17)
 
-**結論**：39 のアイコンから暗い角丸の地を外して透明にし，ブロックを四辺から 32px の内側まで広げる（1 個 約 77 × 62）．UI の緑（トグル，LIVE バッジ，通知の線，`me`，レベルメーター）はアイコンの緑 `--green: #9ccf9f` に揃える．
+**Decision**: Remove the dark rounded-square background from the icon in 39, making it transparent, and extend the blocks to 32px inside each edge (each about 77 × 62). The UI's green (toggles, LIVE badge, notification line, `me`, level meters) is aligned with the icon's green `--green: #9ccf9f`.
 
-**理由**：地があると，その分だけバーが小さくなり，スタートメニューやタスクバーでは地の四角が目立つ．地を外すと同じ大きさの中でバーを最大にでき，明るい地でも暗い地でも V が読める．アプリの中と外で緑が違うとまとまりが無い．
+**Reason**: The background makes the bars smaller by its margin, and its square stands out in the Start menu and taskbar. Without it the bars can be as large as possible in the same size, and the V reads on both light and dark backgrounds. Different greens inside and outside the app lack cohesion.
 
-**採用しなかった案**：暗い地を残す（39 のまま），ブロックを 48px 内側に収める（小さいサイズで細くなる）．
+**Rejected alternatives**: Keep the dark background (as in 39), fit the blocks 48px inside (too thin at small sizes).
 
-## 41. アイコンの色は UI と分け，明るい地でも見えるようにする（2026-12-17）
+## 41. Separate the icon colors from the UI and make them visible on light backgrounds (2026-12-17)
 
-**結論**：アイコンの緑を `#5aaf5f`，琥珀色を `#f5a623` にし，UI の色とは揃えない．UI の配色は，地の灰色（`--bg #0f1114`，`--panel #171a1f`，`--panel-2 #1e2229`，`--selected #2d3646`，`--border #2a2f38`），文字（`#d8dde6` / `#8a93a3`），アクセントの黄 `#f5c451`，緑 `#7bc47f`，青 `#7ab8ff`，赤 `#ff6b6b`，Claude / Codex のバッジ（`#d97757` / `#7896fa`），端末（`#14161a`）にする．話者の色は `me` が緑，`others` が青，`ai` がアクセントの黄．青は話者の色として緑と同じ明るさに見えるよう，参考にした配色の `#5fa8ff` より明るくした．
+**Decision**: Set the icon's green to `#5aaf5f` and amber to `#f5a623`, not aligned with the UI colors. The UI palette is the gray backgrounds (`--bg #0f1114`, `--panel #171a1f`, `--panel-2 #1e2229`, `--selected #2d3646`, `--border #2a2f38`), text (`#d8dde6` / `#8a93a3`), the yellow accent `#f5c451`, green `#7bc47f`, blue `#7ab8ff`, red `#ff6b6b`, the Claude / Codex badges (`#d97757` / `#7896fa`), and the terminal (`#14161a`). Speaker colors are green for `me`, blue for `others`, and the yellow accent for `ai`. The blue was made lighter than the referenced palette's `#5fa8ff` so that, as a speaker color, it looks as bright as the green.
 
-**理由**：アイコンは背景が透明なので，明るい地（ライトテーマのスタートメニューやタスクバー）にも暗い地にも置かれる．UI の淡い色のままだと明るい地とのコントラスト比が 1.6〜2.0 しかなく見えにくい．かといって UI まで同じだけ濃くすると，暗いテーマの UI がくすんで濃すぎる．アイコンの緑は両方の地で見える中間の明るさ（明るい地で約 2.5，暗い地で約 6.3）にし，琥珀色は先端の V が鮮やかに見えるよう少し明るくした（明るい地で約 1.8，暗い地で約 9.3）．
+**Reason**: The icon has a transparent background, so it is placed on both light backgrounds (Start menu and taskbar in the light theme) and dark ones. With the UI's pale colors, the contrast ratio against a light background is only 1.6-2.0, which is hard to see. But darkening the UI by the same amount makes the dark-theme UI dull and too heavy. The icon's green is a middle brightness visible on both backgrounds (about 2.5 on light, about 6.3 on dark), and the amber was made slightly brighter so the V at the tips looks vivid (about 1.8 on light, about 9.3 on dark).
 
-**採用しなかった案**：アイコンと UI を同じ色に揃えたまま両方を濃くする（UI が濃すぎる），WCAG の 3:1 に届くまで暗くする（UI でもアイコンでもくすむ），今の色のまま暗い輪郭を付ける（明るい地で重く，16px で形が崩れる）．
+**Rejected alternatives**: Keep the icon and UI in the same colors and darken both (the UI becomes too heavy), darken until reaching WCAG's 3:1 (dull in both the UI and the icon), keep the current colors and add a dark outline (heavy on light backgrounds, and the shape breaks down at 16px).
+
+## 42. Write the docs in English (2026-12-17)
+
+**Decision**: Write `docs/` (design.md, features.md, decisions.md) in English, like README.md, AGENTS.md and the code comments. The existing docs, including every past entry of this log, were translated once; their content is unchanged.
+
+**Reason**: One language across the repository, and the docs are read by people and agents who do not read Japanese.
+
+**Rejected alternatives**: Keep the past entries of this log in Japanese and write only new ones in English (the log would mix two languages), keep `docs/` in Japanese (the repository stays split by language).

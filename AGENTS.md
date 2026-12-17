@@ -12,7 +12,7 @@ Adhere to **YAGNI**, **KISS**, **SRP**, and **DRY**.
 
 ## Documentation
 
-The docs in `docs/` are written in Japanese and must always match the code.
+The docs in `docs/` are written in English and must always match the code.
 
 - `design.md`: architecture and the reasoning behind it, for the current state only.
 - `features.md`: what the user can do today: features, every command (CLI, app, MCP tools), settings files and their keys, and where data is stored.
