@@ -95,7 +95,6 @@ h2 {
 .body {
   flex: 1;
   display: grid;
-  grid-template-columns: 240px 1fr 360px;
   min-height: 0;
 }
 
@@ -104,8 +103,12 @@ h2 {
   overflow: auto;
   min-height: 0;
 }
-.sidebar { border-right: 1px solid var(--border); }
-.transcript-pane { border-left: 1px solid var(--border); display: flex; flex-direction: column; }
+.transcript-pane { display: flex; flex-direction: column; }
+.side-resizer { cursor: col-resize; background: var(--border); opacity: 0.5; touch-action: none; }
+.side-resizer:hover { opacity: 1; background: var(--accent); }
+.side-toggle { display: grid; place-items: center; padding: 4px; border-color: transparent; background: transparent; color: var(--muted); }
+.side-toggle:hover { color: var(--text); border-color: var(--border); }
+.side-toggle.on { color: var(--text); background: var(--panel-2); }
 
 .session-list { list-style: none; margin: 0; padding: 0 6px; }
 .session {

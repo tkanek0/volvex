@@ -3,6 +3,8 @@ import { connect } from "./api";
 import { SettingsDialog } from "./settings-dialog";
 import { SessionList } from "./session-list";
 import { NewSessionDialog } from "./new-session-dialog";
+import { useLayout } from "./layout";
+import { SideResizer, SideToggle } from "./side-panes";
 import { initialState, reducer } from "./store";
 import { TerminalPane } from "./terminal-pane";
 import { display, matches, setBound } from "./keys";
@@ -32,6 +34,7 @@ export const App = () => {
   const terminals = useMemo(() => createTerminals(connection), [connection]);
   const [state, dispatch] = useReducer(reducer, initialState);
   const [dialog, setDialog] = useState<"none" | "audio" | "session">("none");
+  const layout = useLayout();
 
   useEffect(() => {
     const offEvent = connection.onEvent((event) => {
@@ -109,16 +112,30 @@ export const App = () => {
         <button onClick={() => setDialog("audio")} disabled={state.audio === null}>
           Settings
         </button>
+        <SideToggle side="left" label="sessions" />
+        <SideToggle side="right" label="transcript" />
       </header>
       {!state.connected && <div className="offline-banner">Disconnected from Volvex — reconnecting…</div>}
-      <div className="body">
-        <SessionList
-          sessions={state.sessions}
-          currentId={state.currentId}
-          viewId={state.viewId}
-          onView={(id) => dispatch({ type: "view", id })}
-          onNew={() => setDialog("session")}
-        />
+      <div
+        className="body"
+        style={{
+          gridTemplateColumns: `${layout.leftOpen ? `${layout.leftWidth}px 4px ` : ""}minmax(0, 1fr)${
+            layout.rightOpen ? ` 4px ${layout.rightWidth}px` : ""
+          }`,
+        }}
+      >
+        {layout.leftOpen && (
+          <>
+            <SessionList
+              sessions={state.sessions}
+              currentId={state.currentId}
+              viewId={state.viewId}
+              onView={(id) => dispatch({ type: "view", id })}
+              onNew={() => setDialog("session")}
+            />
+            <SideResizer side="left" />
+          </>
+        )}
         <TerminalPane
           sessions={state.sessions}
           viewId={state.viewId}
@@ -128,14 +145,19 @@ export const App = () => {
           stopTitle={`Stop the agent's voice (${display(keys.stop)})`}
           onStopSpeech={stopSpeech}
         />
-        <TranscriptPane
-          utterances={(viewed && state.transcripts[viewed.id]) || NO_UTTERANCES}
-          listen={state.listen}
-          canListen={viewed !== null && viewed.id === state.currentId}
-          onListen={(on) => connection.send({ type: "listen", on })}
-          canSend={agentRunning && viewed?.id === current?.id}
-          onSend={send}
-        />
+        {layout.rightOpen && (
+          <>
+            <SideResizer side="right" />
+            <TranscriptPane
+              utterances={(viewed && state.transcripts[viewed.id]) || NO_UTTERANCES}
+              listen={state.listen}
+              canListen={viewed !== null && viewed.id === state.currentId}
+              onListen={(on) => connection.send({ type: "listen", on })}
+              canSend={agentRunning && viewed?.id === current?.id}
+              onSend={send}
+            />
+          </>
+        )}
       </div>
       <footer className="statusbar">
         <span>

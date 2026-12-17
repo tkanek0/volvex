@@ -30,10 +30,11 @@ uv run volvex app --dev        # UI をソースから配信し，保存する�
 
 | 場所 | 内容 |
 |---|---|
-| 上部バー | Talk mode（Off / Auto / Always），Settings．サーバーとの接続が切れると下に赤い帯（Disconnected from Volvex — reconnecting…）が出て，つながるまで操作できない |
+| 上部バー | Talk mode（Off / Auto / Always），Settings，左右のペイン（Sessions とトランスクリプト）の表示／非表示．サーバーとの接続が切れると下に赤い帯（Disconnected from Volvex — reconnecting…）が出て，つながるまで操作できない |
 | 左 | New session と Sessions（セッションの一覧．Volvex を再起動しても過去のセッションが並ぶ．アーカイブしたものは下の折りたたみ Archived (N) にまとまり，開くと見られる） |
 | 中央 | 上に表示中の会議の状態（会議名，エージェント，届け方 `channel` / `terminal`，● Listen / ● Talk，送信待ち，作業ディレクトリ．マウスを乗せると文字起こしの場所と締めで保存したファイルも出る．締めの間は「Wrapping up」），■ Speaking – stop（live のセッションを表示しているときだけ），End session（締めの間は Finish now．閉じたセッションでは Resume と Archive / Unarchive）．その下にエージェント端末（そのまま入力できる．閉じたセッションでは入力できず，少し暗くなる） |
 | 右 | トランスクリプト．上に聞き取りの一時停止／再開（live のセッションか締めの間のセッションを表示しているときだけ），下に Follow latest（最新に追従．上にスクロールすると OFF，ON にすると最下部へ）と **Send now** |
+| 境目 | 左右のペインと中央の間の線をドラッグすると幅が変わる（180〜640 px）．幅と表示／非表示はブラウザごとに保存する（localStorage） |
 | 下部 | Others' voice と Your voice のデバイス，言語 |
 
 ### 会議の流れ
