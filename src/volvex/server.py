@@ -17,7 +17,7 @@ from typing import Any
 
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, Response, StreamingResponse
+from starlette.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from starlette.routing import Mount, Route, WebSocketRoute
 from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocket, WebSocketDisconnect
@@ -143,8 +143,8 @@ def create_app(config: Config) -> tuple[Starlette, Volvex, str]:
         page = UI_DIR / "index.html"
         if not page.exists():
             return HTMLResponse(
-                f"<h1>Volvex UI is not built</h1><p>Run <code>npm install && npm run build</code> "
-                f"in <code>ui/</code> (expected {page}).</p>",
+                f"<h1>Volvex UI is not built</h1><p>Run <code>uv run volvex install</code> "
+                f"(expected {page}).</p>",
                 status_code=503,
             )
         return HTMLResponse(page.read_text(encoding="utf-8"))
@@ -154,6 +154,7 @@ def create_app(config: Config) -> tuple[Starlette, Volvex, str]:
         WebSocketRoute("/ws", websocket),
         Route("/channel", channel),
         Mount("/mcp", app=mcp_app),
+        Route("/favicon.svg", lambda _: FileResponse(UI_DIR / "favicon.svg")),
     ]
     if (UI_DIR / "assets").is_dir():
         routes.append(Mount("/assets", app=StaticFiles(directory=UI_DIR / "assets")))

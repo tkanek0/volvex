@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import ctypes
 import os
 import shutil
 import signal
 import socket
 import subprocess
+import sys
 import threading
 import time
 import webbrowser
@@ -111,8 +113,13 @@ def run_app(port: int = 0, mode: str = "window", dev: bool = False) -> int:
         if mode == "window":
             import webview
 
+            from volvex.install import ICON_PATH
+
+            if sys.platform == "win32":
+                # Its own taskbar button and icon, not those of the Python launcher.
+                ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Volvex")
             webview.create_window("Volvex", url, width=1440, height=900, min_size=(900, 600))
-            webview.start()
+            webview.start(icon=str(ICON_PATH))
         else:
             if mode == "browser":
                 webbrowser.open(url)

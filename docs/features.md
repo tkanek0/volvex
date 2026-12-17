@@ -10,7 +10,7 @@ uv run volvex install
 
 1. UI をビルドする（`ui/` で `npm ci` と `npm run build`．Node.js が要る．`npm ci` はロックファイルどおりに入れ，書き換えない）．
 2. VOICEVOX が無ければダウンロードする（約 1.8 GB．公式のダウンローダーが端末に利用規約を出し，同意を求める．同意しなければ声なしで続ける）．
-3. Windows ではスタートメニューに「Volvex」を作る（`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Volvex.lnk`）．このチェックアウトの環境のコンソールを開かない起動用ファイル `volvex-app`（`.venv\Scripts\volvex-app.exe`）を指し，ウィンドウを開く．出力は `~/.volvex/app.log` に書く．
+3. Windows ではスタートメニューに「Volvex」を作る（`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Volvex.lnk`）．このチェックアウトの環境のコンソールを開かない起動用ファイル `volvex-app`（`.venv\Scripts\volvex-app.exe`）を指し，ウィンドウを開く．アイコンは `ui/public/volvex.ico`．出力は `~/.volvex/app.log` に書く．
 
 Volvex を起動したままだと `uv` が `.venv` のファイルを置き換えられないので，閉じてから実行する．
 

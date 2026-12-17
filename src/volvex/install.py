@@ -18,6 +18,8 @@ from volvex.voice import is_installed, run_setup
 
 _ROOT = Path(__file__).resolve().parents[2]
 LOG_PATH = HOME_DIR / "app.log"
+ICON_PATH = _ROOT / "ui" / "public" / "volvex.ico"
+"""The app icon (made from ui/public/favicon.svg)."""
 
 
 def install() -> int:
@@ -94,9 +96,14 @@ def _shortcut() -> bool:
     script = (
         "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:VOLVEX_LINK); "
         "$s.TargetPath = $env:VOLVEX_TARGET; $s.WorkingDirectory = $env:USERPROFILE; "
-        "$s.Description = 'Volvex'; $s.Save()"
+        "$s.IconLocation = $env:VOLVEX_ICON; $s.Description = 'Volvex'; $s.Save()"
     )
-    env = {**os.environ, "VOLVEX_LINK": str(link), "VOLVEX_TARGET": str(target)}
+    env = {
+        **os.environ,
+        "VOLVEX_LINK": str(link),
+        "VOLVEX_TARGET": str(target),
+        "VOLVEX_ICON": str(ICON_PATH),
+    }
     if subprocess.call(["powershell", "-NoProfile", "-Command", script], env=env) != 0:
         print("Could not create the Start menu entry.")
         return False
