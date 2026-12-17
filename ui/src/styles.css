@@ -1,19 +1,21 @@
 :root {
-  --bg: #1b1c1f;
-  --panel: #222327;
-  --panel-2: #2a2b30;
-  --border: #34353b;
-  --text: #d6d7db;
-  --muted: #8b8d96;
-  --accent: #e0a458;
+  --bg: #0f1114;
+  --panel: #171a1f;
+  --panel-2: #1e2229;
+  --selected: #2d3646;
+  --border: #2a2f38;
+  --text: #d8dde6;
+  --muted: #8a93a3;
+  --accent: #f5c451;
   --claude: #d97757;
-  --codex: #6b8cff;
-  /* The green of the app icon (ui/public/favicon.svg). */
-  --green: #9ccf9f;
+  --codex: #7896fa;
+  --green: #7bc47f;
+  --blue: #7ab8ff;
   --me: var(--green);
-  --others: #9aa7ff;
-  --ai: #e0a458;
-  --danger: #e06c6c;
+  --others: var(--blue);
+  --ai: var(--accent);
+  --danger: #ff6b6b;
+  --terminal: #14161a;
   color-scheme: dark;
 }
 
@@ -38,7 +40,7 @@ button, select, input {
 button { cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--muted); }
 button:disabled { opacity: 0.45; cursor: default; }
-button.primary { background: var(--accent); border-color: var(--accent); color: #1b1c1f; font-weight: 600; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
 button.danger { color: var(--danger); }
 button.listening { border-color: var(--danger); }
 code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px; }
@@ -73,7 +75,7 @@ h2 {
 .offline-banner {
   padding: 4px 12px;
   background: var(--danger);
-  color: #1b1c1f;
+  color: var(--bg);
   font-weight: 600;
   animation: appear 0s 0.5s both;
 }
@@ -116,7 +118,7 @@ h2 {
   cursor: pointer;
 }
 .session:hover { background: var(--panel-2); }
-.session.viewed { background: #31333a; }
+.session.viewed { background: var(--selected); }
 .session.exited { opacity: 0.55; }
 .session-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .session-meta {
@@ -138,7 +140,7 @@ h2 {
 .live-badge {
   font-size: 10px;
   font-weight: 700;
-  color: #1b1c1f;
+  color: var(--bg);
   background: var(--green);
   border-radius: 4px;
   padding: 0 5px;
@@ -147,7 +149,7 @@ h2 {
 .new-session { display: flex; gap: 6px; padding: 0 12px; }
 .new-session select { flex: 1; min-width: 0; }
 
-.terminal-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #16171a; }
+.terminal-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--terminal); }
 .pane-header {
   display: flex;
   align-items: center;
@@ -166,7 +168,7 @@ h2 {
 .pane-toolbar, .pane-footer { display: flex; align-items: center; gap: 8px; padding: 6px 10px; }
 .pane-toolbar > button, .pane-footer > button, .pane-footer > .toggle { height: 28px; padding: 0 10px; font-size: 12px; }
 .utterance { display: grid; grid-template-columns: auto auto 1fr; gap: 6px; padding: 3px 0; }
-.utterance.ai { background: rgba(224, 164, 88, 0.08); border-radius: 4px; padding: 3px 4px; }
+.utterance.ai { background: rgba(245, 196, 81, 0.08); border-radius: 4px; padding: 3px 4px; }
 .utterance-time { color: var(--muted); font-size: 11px; padding-top: 1px; }
 .speaker { font-weight: 600; font-size: 12px; }
 .speaker.me { color: var(--me); }
@@ -240,8 +242,8 @@ h2 {
 .sidebar-actions { padding: 10px 12px 0; }
 button.wide { width: 100%; }
 .state-badge { font-size: 10px; font-weight: 700; border-radius: 4px; padding: 0 5px; }
-.state-badge.live { color: #1b1c1f; background: var(--green); }
-.state-badge.ending { color: #1b1c1f; background: var(--accent); }
+.state-badge.live { color: var(--bg); background: var(--green); }
+.state-badge.ending { color: var(--bg); background: var(--accent); }
 .state-badge.ended { color: var(--muted); border: 1px solid var(--border); }
 .session.ended { opacity: 0.7; }
 .terminal-host.ended { opacity: 0.55; }
@@ -273,7 +275,7 @@ button.wide { width: 100%; }
 .segmented button:first-of-type { border-radius: 6px 0 0 6px; }
 .segmented button:last-child { border-radius: 0 6px 6px 0; }
 .segmented-label { color: var(--muted); font-size: 12px; margin-right: 8px; }
-.segmented button.on { background: var(--accent); border-color: var(--accent); color: #1b1c1f; font-weight: 600; }
+.segmented button.on { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
 .mode-badge { color: var(--muted); font-size: 12px; min-width: 52px; }
 .mode-badge.talk { color: var(--ai); font-weight: 600; }
 .key-capture { min-width: 120px; text-align: left; font-family: inherit; }

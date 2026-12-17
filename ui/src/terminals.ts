@@ -32,7 +32,7 @@ export const createTerminals = (connection: Connection): Terminals => {
         fontSize: 13,
         cursorBlink: true,
         scrollback: 5000,
-        theme: { background: "#16171a", foreground: "#d6d7db" },
+        theme: { background: "#14161a", foreground: "#d8dde6", cursor: "#f5c451", selectionBackground: "#3a4152" },
       });
       const fit = new FitAddon();
       term.loadAddon(fit);
