@@ -69,7 +69,7 @@ flowchart LR
   AV -- To you --> YOU
 ```
 
-Audio の警告：仮想マイクが開けない，Others' voice または Your voice が仮想デバイス（「Default」が仮想ケーブルを指す場合．Windows の既定のスピーカー自体は問わない），マイクの経路の途切れ（足りなくなった回数と捨てた回数）．Windows の「このデバイスを聴く」を OFF にする注意も常に出す．
+Audio の警告：仮想マイクが開けない，Others' voice または Your voice が仮想デバイス（「Default」が仮想ケーブルを指す場合．Windows の既定のスピーカー自体は問わない），マイクの経路の途切れ（直近 10 秒に足りなくなった回数と捨てた回数の合計．続いているときだけ出す）．Windows の「このデバイスを聴く」を OFF にする注意も常に出す．
 | Shortcuts | 1 行に 1 つ：Send now，Stop speaking（欄を押してからキーを押す．Esc で取り消し） |
 
 ## エージェント用 MCP ツール

@@ -15,6 +15,8 @@ type Props = {
 };
 
 const LEVELS_MS = 100;
+/** Glitches warn only while they keep happening: those within this window. */
+const GLITCH_WINDOW_MS = 10_000;
 /** Size of the drawing; it is scaled down to fit a narrower pane. */
 const W = 580;
 const H = 370;
@@ -105,10 +107,19 @@ const useFitScale = (): [RefObject<HTMLDivElement | null>, number] => {
  */
 export const AudioRoute = ({ audio, voice, voiceDraft, devices, listen, connection, onAudio, onVoice }: Props) => {
   const [levels, setLevels] = useState<Levels>(NO_LEVELS);
+  const [glitches, setGlitches] = useState(0);
   const [fitRef, scale] = useFitScale();
   useEffect(() => {
+    // Running totals since the route opened, sampled over the last GLITCH_WINDOW_MS.
+    let samples: { at: number; total: number }[] = [];
     const off = connection.onEvent((event) => {
-      if (event.type === "levels") setLevels(event);
+      if (event.type !== "levels") return;
+      setLevels(event);
+      const now = Date.now();
+      const total = event.underruns + event.drops;
+      if (samples.length > 0 && total < samples[samples.length - 1].total) samples = []; // reopened
+      samples = [...samples.filter((s) => now - s.at <= GLITCH_WINDOW_MS), { at: now, total }];
+      setGlitches(total - samples[0].total);
     });
     const timer = window.setInterval(() => connection.send({ type: "get_levels" }), LEVELS_MS);
     return () => {
@@ -131,13 +142,10 @@ export const AudioRoute = ({ audio, voice, voiceDraft, devices, listen, connecti
     ["M295,292 V330 H340", toYou],
     ["M372,330 H420", toYou],
   ];
-  const glitches = levels.underruns + levels.drops;
   const warnings = [
     ...(route.open ? [] : [route.error || "The audio route is not open."]),
     ...(devices?.warnings ?? []),
-    ...(glitches > 0
-      ? [`Your voice glitched in the meeting: ${levels.underruns} gaps, ${levels.drops} skips since the route opened.`]
-      : []),
+    ...(glitches > 0 ? [`Your voice to others glitched ${glitches} times in the last 10 s (gaps or skips).`] : []),
   ];
 
   return (
