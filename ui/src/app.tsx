@@ -124,7 +124,7 @@ export const App = () => {
         <TranscriptPane
           utterances={(viewed && state.transcripts[viewed.id]) || NO_UTTERANCES}
           listen={state.listen}
-          canListen={live}
+          canListen={viewed !== null && viewed.id === state.currentId}
           onListen={(on) => connection.send({ type: "listen", on })}
           canSend={agentRunning && viewed?.id === current?.id}
           onSend={send}

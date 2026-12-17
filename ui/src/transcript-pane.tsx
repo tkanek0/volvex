@@ -18,7 +18,7 @@ const clock = (seconds: number): string =>
 type Props = {
   utterances: Utterance[];
   listen: ListenStatus;
-  /** Whether a session is live, so listening can be paused or resumed. */
+  /** Whether the viewed session is the live one (or its wrap-up), whose listening can be paused. */
   canListen: boolean;
   onListen: (on: boolean) => void;
   /** Whether this is the live session and its agent runs. */
@@ -53,16 +53,18 @@ export const TranscriptPane = ({ utterances, listen, canListen, onListen, canSen
       <div className="pane-header">
         <h2>Transcript</h2>
       </div>
-      <div className="pane-toolbar">
-        <button
-          className={listen === "on" ? "listening" : ""}
-          disabled={!canListen || listen === "loading" || listen === "stopping"}
-          onClick={() => onListen(listen === "off")}
-        >
-          {listen === "on" && <span className="rec-dot" />}
-          {LISTEN_LABEL[listen]}
-        </button>
-      </div>
+      {canListen && (
+        <div className="pane-toolbar">
+          <button
+            className={listen === "on" ? "listening" : ""}
+            disabled={listen === "loading" || listen === "stopping"}
+            onClick={() => onListen(listen === "off")}
+          >
+            {listen === "on" && <span className="rec-dot" />}
+            {LISTEN_LABEL[listen]}
+          </button>
+        </div>
+      )}
       <div className="transcript" ref={list} onScroll={onScroll}>
         {utterances.map((u) => (
           <div key={u.seq} className={`utterance ${u.speaker}`}>

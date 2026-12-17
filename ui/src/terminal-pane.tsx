@@ -64,7 +64,7 @@ export const TerminalPane = ({
             {viewed.workdir}
           </code>
           <span className="spacer" />
-          {speaking !== null && (
+          {speaking !== null && viewed.state !== "ended" && (
             <button className="danger" onClick={onStopSpeech} title={stopTitle}>
               ■ Speaking{speaking > 0 ? ` (+${speaking})` : ""} – stop
             </button>
@@ -115,6 +115,7 @@ export const TerminalPane = ({
               key={m.id}
               id={m.id}
               visible={m.id === viewId}
+              ended={m.state === "ended"}
               terminals={terminals}
               connection={connection}
             />
@@ -166,14 +167,16 @@ const EndDialog = ({ agentRunning, onEnd, onClose }: EndProps) => (
   </div>
 );
 
-type HostProps = { id: string; visible: boolean; terminals: Terminals; connection: Connection };
+type HostProps = { id: string; visible: boolean; ended: boolean; terminals: Terminals; connection: Connection };
 
-const TerminalHost = ({ id, visible, terminals, connection }: HostProps) => {
+const TerminalHost = ({ id, visible, ended, terminals, connection }: HostProps) => {
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (ref.current !== null) terminals.mount(id, ref.current);
   }, [id, terminals]);
+
+  useEffect(() => terminals.setInput(id, !ended), [id, ended, terminals]);
 
   useEffect(() => {
     if (!visible || ref.current === null) return;
@@ -188,5 +191,11 @@ const TerminalHost = ({ id, visible, terminals, connection }: HostProps) => {
     return () => observer.disconnect();
   }, [id, visible, terminals, connection]);
 
-  return <div ref={ref} className="terminal-host" style={{ display: visible ? "block" : "none" }} />;
+  return (
+    <div
+      ref={ref}
+      className={`terminal-host ${ended ? "ended" : ""}`}
+      style={{ display: visible ? "block" : "none" }}
+    />
+  );
 };

@@ -16,6 +16,8 @@ export type Terminals = {
   mount: (id: string, host: HTMLDivElement) => void;
   fit: (id: string) => { cols: number; rows: number } | null;
   focus: (id: string) => void;
+  /** Accept typing, or not once the session's agent is gone. */
+  setInput: (id: string, on: boolean) => void;
 };
 
 /** Create the terminal registry; input typed into a terminal goes to its session. */
@@ -66,5 +68,10 @@ export const createTerminals = (connection: Connection): Terminals => {
       return { cols: entry.term.cols, rows: entry.term.rows };
     },
     focus: (id) => entries.get(id)?.term.focus(),
+    setInput: (id, on) => {
+      const { term } = get(id);
+      term.options.disableStdin = !on;
+      term.options.cursorBlink = on;
+    },
   };
 };
