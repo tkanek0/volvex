@@ -39,9 +39,3 @@ decided in `decisions.md`).
    entry: the popup has no traceback; the terminal or `~/.volvex/app.log` has it, with the
    quotes and arrows printed correctly.
 9. A Teams test call with Teams' microphone set to CABLE Output: the agent's voice is heard.
-
-## Still open on macOS
-
-- A real meeting (Teams test call with BlackHole 2ch as the microphone) is not checked.
-- Volvex.app from Launchpad: check that the Dock shows Volvex with its icon, that macOS asks for
-  the microphone on behalf of Volvex, and that `claude` starts from the app.

@@ -27,8 +27,7 @@ flowchart LR
   speech. You can also type to it in its terminal. It speaks through
   Volvex's MCP tool `speak`.
 
-Status: works on Windows. macOS (14.2+) is being verified: the meeting audio is captured and
-transcribed and the agent's voice reaches BlackHole; a real meeting is not checked yet.
+Status: works on Windows and macOS (14.2+).
 
 Details: [docs/features.md](docs/features.md) (every feature, command and setting),
 [docs/design.md](docs/design.md) (architecture), [docs/decisions.md](docs/decisions.md)
