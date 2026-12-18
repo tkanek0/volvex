@@ -11,3 +11,4 @@ data/
 logs/
 *.wav
 *.jsonl
+src/volvex/audio/volvex-tap

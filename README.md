@@ -27,7 +27,8 @@ flowchart LR
   speech. You can also type to it in its terminal. It speaks through
   Volvex's MCP tool `speak`.
 
-Status: works on Windows. macOS is not verified yet.
+Status: works on Windows. macOS (14.2+) is being verified: the meeting audio is captured and transcribed,
+the rest is not checked yet.
 
 Details: [docs/features.md](docs/features.md) (every feature, command and setting),
 [docs/design.md](docs/design.md) (architecture), [docs/decisions.md](docs/decisions.md)
@@ -40,7 +41,10 @@ Details: [docs/features.md](docs/features.md) (every feature, command and settin
   Claude gets meeting updates through a development channel: on Team / Enterprise plans an
   admin must enable channels.
 - For the agent's voice: [VB-CABLE](https://vb-audio.com/Cable/) (needs admin rights and a
-  reboot)
+  reboot), or [BlackHole](https://github.com/ExistentialAudio/BlackHole) on macOS
+- On macOS: the Xcode command line tools (`xcode-select --install`). The first time listening
+  starts, macOS asks to let **volvex-tap** record system audio: allow it, or Volvex cannot hear
+  the meeting (System Settings → Privacy & Security → Screen & System Audio Recording)
 - Headphones: with speakers, your microphone also picks up the meeting audio
 
 ## Setup

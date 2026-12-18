@@ -48,8 +48,17 @@ flowchart LR
 - Each capture source has its own thread, and "me" and "others" are distinguished by which input they come from (no speaker diarization).
 - Silero VAD splits 16 kHz, 512-sample blocks into speech segments. The transcription model does not support streaming input, so each segment is transcribed separately.
 - Transcription runs Cohere Transcribe 2 Nano on the CPU (`transcribe/cohere_local.py`). CPU inference does not get faster when parallelized, so there is a single worker. The model is loaded at a pinned revision (`NANO_REVISION`) so that upstream updates do not trigger a re-download at startup.
+- "others" is what plays on the chosen speaker (`audio/capture.py` `loopback_source`). On Windows it is WASAPI loopback through `soundcard`. macOS has no loopback, so a Core Audio process tap (macOS 14.2+) captures that speaker instead (`audio/tap.py`, below).
 - The agent's voice comes back from the headphones into the loopback, so while voice output is playing, the `others` audio is replaced with silence (`mute`).
 - Setting changes are applied without stopping listening. Language and mode take effect from the next utterance; for devices and the silence length that ends a segment, only the capture is swapped (`replace_sources`).
+
+### The process tap on macOS (`audio/tap.swift`, `audio/tap.py`)
+
+- `soundcard` cannot open a process tap, so a small Swift helper (`volvex-tap <speaker name>`) does it and writes mono 16 kHz float32 to stdout; `ProcessTapSource` reads it in 512-sample blocks. It taps every process playing on that speaker (`CATapDescription(excludingProcesses: [], deviceUID:)`), through a private aggregate device whose clock is the speaker. The helper finds the speaker by name itself: right after a device comes or goes, the device ids Volvex sees can be stale for a while, while a newly started helper sees the current ones.
+- The helper is built with `swiftc` and signed ad hoc on first use, and rebuilt when `tap.swift` or `tap.plist` is newer (it is not committed). It needs the Xcode command line tools.
+- macOS asks for the "System Audio Recording" permission on behalf of the *responsible* app, which is whatever launched Volvex (a terminal, an IDE, Claude Code). Such an app may lack the usage description, and then the request is denied without a prompt. So the helper re-executes itself as its own responsible process (`responsibility_spawnattrs_setdisclaim`) and carries an embedded Info.plist with `NSAudioCaptureUsageDescription`; the permission then belongs to `volvex-tap`. A rebuild changes its signature, so macOS asks again.
+- While macOS waits for the user's answer, starting the tap blocks and no audio arrives, so stopping the source also terminates the helper.
+- The aggregate device does not auto-start with the tap (`TapAutoStartKey` false): with auto-start, audio only flows while something plays, so the last utterance before a silence would never end.
 
 ## Sessions: the session manager (`sessions.py`)
 

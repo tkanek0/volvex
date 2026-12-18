@@ -341,3 +341,11 @@ The To others description also drops the hint built from the device name (CABLE 
 **Reason**: One language across the repository, and the docs are read by people and agents who do not read Japanese.
 
 **Rejected alternatives**: Keep the past entries of this log in Japanese and write only new ones in English (the log would mix two languages), keep `docs/` in Japanese (the repository stays split by language).
+
+## 43. Capture the meeting audio on macOS with a Core Audio process tap (2026-12-17)
+
+**Decision**: On macOS, "others" is captured with a Core Audio process tap on the chosen speaker, run by a Swift helper that Volvex builds on first use. Windows keeps WASAPI loopback. Both sit behind `loopback_source`, so the speaker setting means the same on both.
+
+**Reason**: Decision 2 assumed `soundcard`'s loopback, which macOS does not have (checked on a Mac: no loopback devices). The tap works like Windows loopback and needs no driver and no audio setup by the user, only one permission prompt.
+
+**Rejected alternatives**: BlackHole with a Multi-Output Device (a second virtual cable, Audio MIDI Setup by hand, and the volume keys stop working on a Multi-Output Device), ScreenCaptureKit (asks for the screen recording permission, which macOS keeps reminding about, to get audio only), calling Core Audio from Python with ctypes (the tap API is Objective-C and the IO callback is real-time, so a helper process is simpler).

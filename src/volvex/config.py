@@ -126,7 +126,7 @@ class AudioConfig:
     """Global audio settings.
 
     Attributes:
-        speaker: Substring of the speaker captured via loopback ("" = default).
+        speaker: Substring of the speaker whose sound is captured ("" = default).
         mic: Substring of the microphone ("" = default).
         language: Transcription language code, or ``auto``.
         mode: ``clean`` or ``verbatim``.

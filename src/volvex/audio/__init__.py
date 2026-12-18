@@ -7,9 +7,9 @@ from volvex.audio.capture import (
     AudioSource,
     DeviceNotFoundError,
     SoundcardSource,
-    find_loopback,
     find_microphone,
     list_devices,
+    loopback_source,
 )
 
 __all__ = [
@@ -19,7 +19,7 @@ __all__ = [
     "AudioSource",
     "DeviceNotFoundError",
     "SoundcardSource",
-    "find_loopback",
     "find_microphone",
     "list_devices",
+    "loopback_source",
 ]

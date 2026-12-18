@@ -1,4 +1,4 @@
-"""Audio capture: meeting audio via speaker loopback and own voice via microphone.
+"""Audio capture: meeting audio from the speaker and own voice via microphone.
 
 Both are exposed through the same ``AudioSource`` interface so that the rest of
 the pipeline does not care which OS API sits behind it.
@@ -107,20 +107,26 @@ def _match(devices: list[Any], name: str) -> Any:
     raise DeviceNotFoundError(f"No device matches '{name}'. Available: {names}")
 
 
-def find_loopback(name: str | None = None) -> Any:
-    """Find the loopback device that captures what a speaker plays.
+def loopback_source(name: str | None = None, label: str = "others") -> AudioSource:
+    """Capture what a speaker plays: WASAPI loopback, or a process tap on macOS.
 
     Args:
         name: Substring of the speaker name. Defaults to the default speaker.
+        label: Speaker label attached to everything captured.
 
     Returns:
-        A ``soundcard`` loopback microphone object.
+        An ``AudioSource`` for that speaker.
 
     Raises:
-        DeviceNotFoundError: If no loopback device matches.
+        DeviceNotFoundError: If no speaker matches.
     """
+    name = name or str(sc.default_speaker().name)
+    if sys.platform == "darwin":
+        from volvex.audio.tap import ProcessTapSource
+
+        return ProcessTapSource(_match(list(sc.all_speakers()), name), label=label)
     loopbacks = [m for m in sc.all_microphones(include_loopback=True) if m.isloopback]
-    return _match(loopbacks, name or str(sc.default_speaker().name))
+    return SoundcardSource(_match(loopbacks, name), label=label)
 
 
 def find_microphone(name: str | None = None) -> Any:
@@ -144,7 +150,7 @@ def list_devices() -> dict[str, list[str]]:
     """List capture-relevant devices.
 
     Returns:
-        Mapping with ``speakers`` (usable for loopback capture) and ``microphones``;
+        Mapping with ``speakers`` (usable for ``loopback_source``) and ``microphones``;
         the default device of each kind is marked with ``*``.
     """
     default_speaker = str(sc.default_speaker().name)

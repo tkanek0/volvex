@@ -59,12 +59,12 @@ def _cmd_devices(_: argparse.Namespace) -> int:
 
 
 def _cmd_listen(args: argparse.Namespace) -> int:
-    from volvex.audio import SoundcardSource, find_loopback, find_microphone
+    from volvex.audio import AudioSource, SoundcardSource, find_microphone, loopback_source
     from volvex.pipeline import Listener
     from volvex.transcript import TranscriptLog
     from volvex.vad import VadConfig
 
-    sources = [SoundcardSource(find_loopback(args.speaker), label="others")]
+    sources: list[AudioSource] = [loopback_source(args.speaker)]
     if not args.no_mic:
         sources.append(SoundcardSource(find_microphone(args.mic), label="me"))
 
@@ -182,7 +182,7 @@ def main() -> None:
 
     listen = sub.add_parser("listen", help="transcribe meeting audio and your microphone")
     listen.add_argument(
-        "--speaker", help="speaker to capture via loopback (substring; default: default speaker)"
+        "--speaker", help="speaker whose audio to capture (substring; default: default speaker)"
     )
     listen.add_argument(
         "--mic", help="microphone to capture (substring; default: default microphone)"

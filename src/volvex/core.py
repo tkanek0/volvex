@@ -208,12 +208,12 @@ class Volvex:
         return listener.quiet_since() if listener is not None and listener.running else 0.0
 
     def _capture_settings(self) -> tuple[list[AudioSource], VadConfig]:
-        from volvex.audio import SoundcardSource, find_loopback, find_microphone
+        from volvex.audio import SoundcardSource, find_microphone, loopback_source
         from volvex.vad import VadConfig
 
         audio = self.config.audio
         sources: list[AudioSource] = [
-            SoundcardSource(find_loopback(audio.speaker or None), label="others"),
+            loopback_source(audio.speaker or None),
             SoundcardSource(find_microphone(audio.mic or None), label="me"),
         ]
         return sources, VadConfig(min_silence_s=audio.min_silence)
