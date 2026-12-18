@@ -8,7 +8,9 @@ See docs/design.md.
 
 from __future__ import annotations
 
+import sys
 import threading
+import time
 import traceback
 from collections import deque
 from collections.abc import Callable
@@ -24,6 +26,8 @@ CHUNK = 480
 
 _PLAYER_BLOCK = 1440
 """Output buffer of each stream (30 ms): the latency added on top of the device's own."""
+
+_MAC = sys.platform == "darwin"
 
 MIC_TARGET = 1920
 """Microphone frames kept buffered (40 ms) to absorb jitter and the drift between clocks."""
@@ -231,7 +235,7 @@ class AudioRouter:
     def _capture(self, mic: Any) -> None:
         stop, buffer = self._stop, self._mic
         channels = max(1, int(mic.channels))
-        with mic.recorder(samplerate=RATE, channels=channels, blocksize=CHUNK) as recorder:
+        with mic.recorder(samplerate=RATE, channels=channels) as recorder:
             while not stop.is_set():
                 data = recorder.record(numframes=CHUNK)
                 samples = np.asarray(data, dtype=np.float32).mean(axis=1)
@@ -240,14 +244,30 @@ class AudioRouter:
 
     def _render(self, device: Any, name: str, with_mic: bool) -> None:
         stop, voice, mic = self._stop, self._voice[name], self._mic
-        with device.player(samplerate=RATE, blocksize=_PLAYER_BLOCK) as player:
+        # macOS shares one buffer size among all clients of a device, so keep the device's own.
+        with device.player(samplerate=RATE, blocksize=None if _MAC else _PLAYER_BLOCK) as player:
             while not stop.is_set():
                 chunk = voice.pull(CHUNK)
                 if with_mic:
                     chunk = np.clip(chunk + mic.pull(CHUNK), -1.0, 1.0)
                 self._peak(name, chunk)
-                player.play(chunk.reshape(-1, 1))  # one channel is copied to all of them
+                _play(player, chunk.reshape(-1, 1))  # one channel is copied to all of them
 
     def _peak(self, name: str, samples: np.ndarray) -> None:
         if name in self._peaks and len(samples):
             self._peaks[name] = max(self._peaks[name], float(np.abs(samples).max()))
+
+
+def _play(player: Any, chunk: np.ndarray) -> None:
+    """Write one chunk, returning once the device has room for the next.
+
+    On macOS ``soundcard``'s blocking ``play`` returns only when its queue is empty, so every
+    device callback would pad the rest of its buffer with silence. There we queue without
+    waiting and keep ``_PLAYER_BLOCK`` frames ahead instead (``_queue`` is soundcard's own).
+    """
+    if not _MAC:
+        player.play(chunk)
+        return
+    player.play(chunk, wait=False)
+    while sum(len(block) for block in list(player._queue)) > _PLAYER_BLOCK:
+        time.sleep(0.001)

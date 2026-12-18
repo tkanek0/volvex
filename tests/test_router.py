@@ -14,7 +14,7 @@ class FakeMic:
         self.level = level
 
     @contextmanager
-    def recorder(self, samplerate: int, channels: int, blocksize: int):
+    def recorder(self, samplerate: int, channels: int, blocksize: int | None = None):
         def record(numframes: int) -> np.ndarray:
             time.sleep(numframes / samplerate)
             return np.full((numframes, 1), self.level, dtype=np.float32)
@@ -27,12 +27,12 @@ class FakeOutput:
         self.written: list[np.ndarray] = []
 
     @contextmanager
-    def player(self, samplerate: int, blocksize: int):
-        def play(data: np.ndarray) -> None:
+    def player(self, samplerate: int, blocksize: int | None = None):
+        def play(data: np.ndarray, wait: bool = True) -> None:
             time.sleep(len(data) / samplerate)
             self.written.append(data[:, 0].copy())
 
-        yield type("Player", (), {"play": staticmethod(play)})
+        yield type("Player", (), {"play": staticmethod(play), "_queue": ()})
 
     def audio(self) -> np.ndarray:
         return np.concatenate(self.written) if self.written else np.zeros(0)

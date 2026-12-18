@@ -88,9 +88,8 @@ class SoundcardSource:
         """
         init_thread_audio()
         channels = max(1, int(self._device.channels))
-        with self._device.recorder(
-            samplerate=SAMPLE_RATE, channels=channels, blocksize=BLOCK_SIZE
-        ) as recorder:
+        # No blocksize: macOS shares one buffer size among all clients of a device.
+        with self._device.recorder(samplerate=SAMPLE_RATE, channels=channels) as recorder:
             while not stop.is_set():
                 data = recorder.record(numframes=BLOCK_SIZE)
                 mono = np.asarray(data, dtype=np.float32).mean(axis=1)
