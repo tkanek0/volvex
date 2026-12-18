@@ -366,3 +366,11 @@ The To others description also drops the hint built from the device name (CABLE 
 
 **Rejected alternatives**: Read the PATH from a login shell at every launch (`zsh -l` misses PATH set in `.zshrc`, and `-i` runs interactive setup), a py2app or PyInstaller bundle (a frozen copy that must be rebuilt after every change, and much larger), an Automator or AppleScript app (shows its own icon and name, and is harder to generate).
 
+## 46. Leave the macOS microphone permission with Python (2026-12-18)
+
+**Decision**: Correction to 45: after the launcher `exec`s Python, macOS grants the microphone permission to that Python (listed as `python3.14`, the pyenv build signed ad hoc as `python.exe`), not to Volvex; only the Dock name and icon come from the bundle. This is kept as is.
+
+**Reason**: Volvex works the same either way. The costs are a less clear name in System Settings, the permission also covering other apps launched directly on the same Python, and a new prompt after that Python is replaced, all minor for a development checkout.
+
+**Rejected alternatives**: Freeze Python into the bundle with py2app or PyInstaller (rebuilt after every change), a compiled launcher that keeps running and starts Python as its child (Python then shows its own Dock icon beside Volvex's).
+

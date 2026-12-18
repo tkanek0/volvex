@@ -96,10 +96,12 @@ The steps above, with these differences:
    terminal's `PATH`, since apps opened from Finder get a minimal one. Run it again after
    installing an agent CLI elsewhere.
 4. Open **Volvex** from Launchpad. The first time listening starts, macOS asks twice: allow
-   **volvex-tap** to record system audio (it hears the meeting through it) and **Volvex** to use
-   the microphone. To change them later: System Settings → Privacy & Security → Screen & System
-   Audio Recording / Microphone. Started with `uv run volvex app`, the microphone permission is
-   asked for the terminal instead.
+   **volvex-tap** to record system audio (it hears the meeting through it) and the microphone.
+   The microphone permission is listed under the Python that Volvex runs on (e.g.
+   **python3.14**), not Volvex, and is asked again after that Python is replaced. To change them
+   later: System Settings → Privacy & Security → Screen & System Audio Recording / Microphone.
+   Started with `uv run volvex app`, the microphone permission is asked for the terminal
+   instead.
 5. In the meeting app, select **BlackHole 2ch** as the microphone (not its own virtual devices
    such as "Microsoft Teams Audio"), and as the speaker the same device as **Others' voice** in
    **Settings → Audio**.
