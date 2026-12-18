@@ -226,8 +226,8 @@ class Volvex:
         return sources, VadConfig(min_silence_s=audio.min_silence)
 
     def _notice_sources(self, sources: list[AudioSource]) -> None:
-        names = ", ".join(f"{s.label} <- {getattr(s, 'device_name', '?')}" for s in sources)
-        self._notice("info", f"Listening: {names}")
+        lines = "\n".join(f"{s.label} -> {getattr(s, 'device_name', '?')}" for s in sources)
+        self._notice("info", f"Listening:\n{lines}")
 
     def _apply_transcript_options(self) -> None:
         if self._transcriber is not None:

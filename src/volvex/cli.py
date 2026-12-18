@@ -74,7 +74,7 @@ def _cmd_listen(args: argparse.Namespace) -> int:
     segment_dir = Path(args.save_segments) / stamp if args.save_segments else None
 
     for source in sources:
-        print(f"{source.label:<6} <- {source.device_name}")
+        print(f"{source.label:<6} -> {source.device_name}")
     if log_path is not None:
         print(f"log    -> {log_path}")
     print("Listening. Press Ctrl+C to stop.", flush=True)
