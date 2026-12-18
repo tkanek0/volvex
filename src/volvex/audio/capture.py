@@ -96,14 +96,13 @@ class SoundcardSource:
                 yield AudioBlock(samples=mono, captured_at=time.time())
 
 
-def _match(devices: list[Any], name: str) -> Any:
+def _match(devices: list[Any], name: str, kind: str) -> Any:
     """Return the first device whose name contains ``name`` (case-insensitive)."""
     needle = name.lower()
     for device in devices:
         if needle in str(device.name).lower():
             return device
-    names = ", ".join(f"'{d.name}'" for d in devices) or "(none)"
-    raise DeviceNotFoundError(f"No device matches '{name}'. Available: {names}")
+    raise DeviceNotFoundError(f"No {kind} named “{name}” is connected.")
 
 
 def loopback_source(name: str | None = None, label: str = "others") -> AudioSource:
@@ -123,9 +122,9 @@ def loopback_source(name: str | None = None, label: str = "others") -> AudioSour
     if sys.platform == "darwin":
         from volvex.audio.tap import ProcessTapSource
 
-        return ProcessTapSource(_match(list(sc.all_speakers()), name), label=label)
+        return ProcessTapSource(_match(list(sc.all_speakers()), name, "speaker"), label=label)
     loopbacks = [m for m in sc.all_microphones(include_loopback=True) if m.isloopback]
-    return SoundcardSource(_match(loopbacks, name), label=label)
+    return SoundcardSource(_match(loopbacks, name, "speaker"), label=label)
 
 
 def find_microphone(name: str | None = None) -> Any:
@@ -142,7 +141,7 @@ def find_microphone(name: str | None = None) -> Any:
     """
     if name is None:
         return sc.default_microphone()
-    return _match(list(sc.all_microphones(include_loopback=False)), name)
+    return _match(list(sc.all_microphones(include_loopback=False)), name, "microphone")
 
 
 def list_devices() -> dict[str, list[str]]:

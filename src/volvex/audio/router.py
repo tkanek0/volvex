@@ -229,8 +229,9 @@ class AudioRouter:
         try:
             init_thread_audio()
             fn(*args)
-        except Exception:  # noqa: BLE001 - report; the other streams keep running
-            self._on_error(f"Audio route failed:\n{traceback.format_exc(limit=3)}")
+        except Exception as exc:  # noqa: BLE001 - report; the other streams keep running
+            traceback.print_exc()
+            self._on_error(f"Audio route failed: {exc}")
 
     def _capture(self, mic: Any) -> None:
         stop, buffer = self._stop, self._mic

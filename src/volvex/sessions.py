@@ -704,8 +704,9 @@ class SessionManager:
             for session in list(self._sessions.values()):
                 try:
                     self._tick(session)
-                except Exception:  # noqa: BLE001 - keep serving the other sessions
-                    self._notice("error", traceback.format_exc())
+                except Exception as exc:  # noqa: BLE001 - keep serving the other sessions
+                    traceback.print_exc()
+                    self._notice("error", f"Session “{session.title}” failed: {exc}")
 
     def _tick(self, session: Session) -> None:
         agent = session.agent

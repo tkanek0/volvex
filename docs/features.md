@@ -145,5 +145,5 @@ uv run volvex voice-test "こんにちは"            # Speak with the configure
 | `~/.volvex/config.toml` | Settings |
 | `~/.volvex/run/<id>/` | MCP config passed to the agent (including the channel endpoint) and its instructions (deleted when the meeting ends) |
 | `~/.volvex/voicevox/` | VOICEVOX runtime, voices and dictionary |
-| `~/.volvex/app.log` | Output when opened from the Start menu (overwritten on each launch) |
+| `~/.volvex/app.log` | Output when opened from the Start menu (overwritten on each launch). Error popups are also written there, or to the terminal that ran `volvex app`, with the details (tracebacks) that the popups leave out |
 | `~/.cache/huggingface/hub/` | Transcription model |

@@ -11,6 +11,7 @@ import traceback
 from dataclasses import asdict
 from typing import TYPE_CHECKING, Any, Literal
 
+from volvex.audio.capture import DeviceNotFoundError
 from volvex.config import AudioConfig, Config, save_section
 from volvex.sessions import Event, SessionManager
 from volvex.voice.output import VoiceOutput, is_virtual
@@ -199,8 +200,14 @@ class Volvex:
             with self._lock:
                 if self._listen_status == "on":  # stopped by an error, not by the user
                     self._set_status("off")
-        except Exception:  # noqa: BLE001 - surface to the UI
-            self._notice("error", f"Could not start listening:\n{traceback.format_exc()}")
+        except DeviceNotFoundError as exc:
+            self._notice(
+                "error", f"Could not start listening: {exc} Choose another in Settings → Audio."
+            )
+            self._set_status("off")
+        except Exception as exc:  # noqa: BLE001 - surface to the UI, details to the log
+            traceback.print_exc()
+            self._notice("error", f"Could not start listening: {exc}")
             self._set_status("off")
 
     def _quiet_since(self) -> float | None:

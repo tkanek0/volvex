@@ -11,6 +11,7 @@ import contextlib
 import json
 import os
 import secrets
+import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
@@ -45,7 +46,9 @@ class Hub:
         self._loop = loop
 
     def emit(self, event: Event) -> None:
-        """Thread-safe: queue ``event`` for every client."""
+        """Thread-safe: queue ``event`` for every client; errors also go to stderr (the log)."""
+        if event.get("type") == "notice" and event.get("level") == "error":
+            print(event["text"], file=sys.stderr, flush=True)
         if self._loop is None:
             return
         self._loop.call_soon_threadsafe(self._broadcast, event)

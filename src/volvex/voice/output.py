@@ -201,9 +201,10 @@ class VoiceOutput:
         try:
             self._engine = VoicevoxEngine(self._config.voice.home)
             self._status = "ready"
-        except Exception:  # noqa: BLE001 - surface to the UI
+        except Exception as exc:  # noqa: BLE001 - surface to the UI, details to the log
+            traceback.print_exc()
             self._status = "error"
-            self._error = traceback.format_exc(limit=2)
+            self._error = str(exc)
         self._emit(self.state())
 
     def _problem(self) -> str | None:

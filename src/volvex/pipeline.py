@@ -181,8 +181,9 @@ class Listener:
                     block = AudioBlock(np.zeros_like(block.samples), block.captured_at)
                 self._queue(segmenter.feed(block), source.label, segmenter.in_speech)
             self._queue(segmenter.flush(), source.label, False)
-        except Exception:  # noqa: BLE001 - report and shut the whole pipeline down
-            self._on_error(f"capture '{source.label}' failed:\n{traceback.format_exc()}")
+        except Exception as exc:  # noqa: BLE001 - report and shut the whole pipeline down
+            traceback.print_exc()
+            self._on_error(f"Capturing '{source.label}' stopped: {exc}")
             self._stop.set()
             stop.set()  # ends the sibling captures too
             self._queue(None, source.label, False)
@@ -210,8 +211,9 @@ class Listener:
                 continue
             try:
                 self._process(segment)
-            except Exception:  # noqa: BLE001 - one bad segment must not kill the listener
-                self._on_error(f"transcription failed:\n{traceback.format_exc()}")
+            except Exception as exc:  # noqa: BLE001 - one bad segment must not kill the listener
+                traceback.print_exc()
+                self._on_error(f"Transcription failed: {exc}")
             finally:
                 with self._activity_lock:
                     self._untranscribed -= 1
