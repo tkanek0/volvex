@@ -357,3 +357,12 @@ The To others description also drops the hint built from the device name (CABLE 
 **Reason**: macOS app icons are rounded squares; a transparent one looks out of place in the Dock, and macOS 26 shrinks icons without their own background onto a gray tile. The lightest UI background keeps the icon tied to the app while staying dark enough for the green and amber.
 
 **Rejected alternatives**: The transparent icon on every OS (as in 40), the darkest UI background `--bg` (nearly black, the shape of the tile is lost on a dark Dock).
+
+## 45. Add Volvex to ~/Applications on macOS with a shell-script bundle (2026-12-18)
+
+**Decision**: On macOS, `volvex install` writes `~/Applications/Volvex.app`, the counterpart of the Start menu entry: an `Info.plist` (`com.volvex.app`, the microphone usage description), `Volvex.icns` made from `volvex-mac.png` with `sips` and `iconutil`, and a shell script that sets the `PATH` of the install run, changes to the home folder and `exec`s `.venv/bin/volvex-app`. The bundle is rewritten on every install.
+
+**Reason**: Apps opened from Finder start with a minimal `PATH`, so `claude` / `codex` would not be found; the install runs in the user's own terminal, where they are. `exec` keeps the process that Launch Services registered for the bundle, so the Dock shows Volvex with its icon and macOS asks for the microphone on behalf of Volvex, not the terminal. Like the Start menu entry, it runs this checkout's code, so updates need no reinstall.
+
+**Rejected alternatives**: Read the PATH from a login shell at every launch (`zsh -l` misses PATH set in `.zshrc`, and `-i` runs interactive setup), a py2app or PyInstaller bundle (a frozen copy that must be rebuilt after every change, and much larger), an Automator or AppleScript app (shows its own icon and name, and is harder to generate).
+

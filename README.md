@@ -27,8 +27,8 @@ flowchart LR
   speech. You can also type to it in its terminal. It speaks through
   Volvex's MCP tool `speak`.
 
-Status: works on Windows. macOS (14.2+) is being verified: the meeting audio is captured and transcribed,
-the rest is not checked yet.
+Status: works on Windows. macOS (14.2+) is being verified: the meeting audio is captured and
+transcribed and the agent's voice reaches BlackHole; a real meeting is not checked yet.
 
 Details: [docs/features.md](docs/features.md) (every feature, command and setting),
 [docs/design.md](docs/design.md) (architecture), [docs/decisions.md](docs/decisions.md)
@@ -42,9 +42,7 @@ Details: [docs/features.md](docs/features.md) (every feature, command and settin
   admin must enable channels.
 - For the agent's voice: [VB-CABLE](https://vb-audio.com/Cable/) (needs admin rights and a
   reboot), or [BlackHole](https://github.com/ExistentialAudio/BlackHole) on macOS
-- On macOS: the Xcode command line tools (`xcode-select --install`). The first time listening
-  starts, macOS asks to let **volvex-tap** record system audio: allow it, or Volvex cannot hear
-  the meeting (System Settings → Privacy & Security → Screen & System Audio Recording)
+- On macOS: the Xcode command line tools (`xcode-select --install`), see [macOS](#macos)
 - Headphones: with speakers, your microphone also picks up the meeting audio
 
 ## Setup
@@ -54,9 +52,10 @@ uv run volvex install
 ```
 
 This builds the UI, downloads the agent's voice (VOICEVOX, ~1.8 GB, after you accept its terms
-in the terminal) and adds **Volvex** to the Start menu, which opens the window without a console
-(log: `~/.volvex/app.log`). Run it again after updating or moving this folder; close Volvex
-first, since `uv` cannot replace its files while it runs.
+in the terminal) and adds **Volvex** to the Start menu (Windows) or `~/Applications` (macOS,
+found in Launchpad and Spotlight), which opens the window without a console (log:
+`~/.volvex/app.log`). Run it again after updating or moving this folder; close Volvex first,
+since `uv` cannot replace its files while it runs.
 
 The first time listening starts, the transcription model (~1 GB) is downloaded from
 Hugging Face.
@@ -86,9 +85,29 @@ flowchart LR
 
 Using VOICEVOX voices requires a credit such as `VOICEVOX:四国めたん` (shown in **Settings**).
 
+### macOS
+
+The steps above, with these differences:
+
+1. Install the Xcode command line tools (`xcode-select --install`): the first time listening
+   starts, Volvex builds its small Swift helper **volvex-tap** with them.
+2. Install BlackHole instead of VB-CABLE: `brew install blackhole-2ch`. If **BlackHole 2ch** does
+   not show up as a device, run `sudo killall coreaudiod` (or restart).
+3. Run `uv run volvex install` in a terminal where `claude` / `codex` work: the app keeps that
+   terminal's `PATH`, since apps opened from Finder get a minimal one. Run it again after
+   installing an agent CLI elsewhere.
+4. Open **Volvex** from Launchpad. The first time listening starts, macOS asks twice: allow
+   **volvex-tap** to record system audio (it hears the meeting through it) and **Volvex** to use
+   the microphone. To change them later: System Settings → Privacy & Security → Screen & System
+   Audio Recording / Microphone. Started with `uv run volvex app`, the microphone permission is
+   asked for the terminal instead.
+5. In the meeting app, select **BlackHole 2ch** as the microphone (not its own virtual devices
+   such as "Microsoft Teams Audio"), and as the speaker the same device as **Others' voice** in
+   **Settings → Audio**.
+
 ## Usage
 
-Open **Volvex** from the Start menu, or:
+Open **Volvex** from the Start menu or Launchpad, or:
 
 ```sh
 uv run volvex app              # open the Volvex window

@@ -10,13 +10,13 @@ The equivalent of `make install`. It does the following in order and is safe to 
 
 1. Build the UI (`npm ci` and `npm run build` in `ui/`. Requires Node.js. `npm ci` installs exactly what the lockfile says and does not rewrite it).
 2. Download VOICEVOX if it is missing (about 1.8 GB. The official downloader shows its terms of use in the terminal and asks for consent. If you do not agree, setup continues without a voice).
-3. On Windows, create "Volvex" in the Start menu (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Volvex.lnk`). It points to `volvex-app` (`.venv\Scripts\volvex-app.exe`), the launcher of this checkout's environment that opens no console, and opens the window. The icon is `ui/public/volvex.ico`. Output is written to `~/.volvex/app.log`.
+3. Add the app. On Windows, create "Volvex" in the Start menu (`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Volvex.lnk`). It points to `volvex-app` (`.venv\Scripts\volvex-app.exe`), the launcher of this checkout's environment that opens no console, and opens the window. The icon is `ui/public/volvex.ico`. Output is written to `~/.volvex/app.log`. On macOS, write `~/Applications/Volvex.app` (shown in Launchpad and Spotlight), a bundle whose executable is a shell script that runs `.venv/bin/volvex-app` with the `PATH` of the terminal that ran the install (apps opened from Finder get a minimal `PATH`, where the agent CLIs are not found). Its icon `Volvex.icns` is made from `ui/public/volvex-mac.png`, and its `Info.plist` carries the microphone usage description that macOS shows when asking for access. Output is written to `~/.volvex/app.log` here too.
 
 While Volvex is running, `uv` cannot replace the files in `.venv`, so close it before running this.
 
 ## App (`volvex app`)
 
-Open it from "Volvex" in the Start menu or with the following command.
+Open it from "Volvex" in the Start menu (Windows) or Launchpad (macOS), or with the following command.
 
 ```sh
 uv run volvex app              # Open the Volvex window
@@ -145,5 +145,5 @@ uv run volvex voice-test "こんにちは"            # Speak with the configure
 | `~/.volvex/config.toml` | Settings |
 | `~/.volvex/run/<id>/` | MCP config passed to the agent (including the channel endpoint) and its instructions (deleted when the meeting ends) |
 | `~/.volvex/voicevox/` | VOICEVOX runtime, voices and dictionary |
-| `~/.volvex/app.log` | Output when opened from the Start menu (overwritten on each launch). Error popups are also written there, or to the terminal that ran `volvex app`, with the details (tracebacks) that the popups leave out |
+| `~/.volvex/app.log` | Output when opened from the Start menu or Launchpad (overwritten on each launch). Error popups are also written there, or to the terminal that ran `volvex app`, with the details (tracebacks) that the popups leave out |
 | `~/.cache/huggingface/hub/` | Transcription model |
