@@ -90,7 +90,7 @@ flowchart LR
   AV -- To you --> YOU
 ```
 
-Audio warnings: the virtual microphone cannot be opened; Others' voice or Your voice is a virtual device (when "Default" points to a virtual cable; the Windows default speaker itself is not checked); dropouts in the microphone path (the total of underruns and dropped chunks in the last 10 seconds; shown only while it continues). On Windows, a reminder to turn OFF "Listen to this device" is always shown.
+Audio warnings: the chosen Others' voice or Your voice device is not connected (the list is read when Settings opens or on Refresh devices; it is not updated on its own); the virtual microphone cannot be opened; Others' voice or Your voice is a virtual device (when "Default" points to a virtual cable; the Windows default speaker itself is not checked); dropouts in the microphone path (the total of underruns and dropped chunks in the last 10 seconds; shown only while it continues). On Windows, a reminder to turn OFF "Listen to this device" is always shown.
 
 ## MCP tools for the agent
 

@@ -307,7 +307,7 @@ class Volvex:
             "microphones": [name for name in names["microphones"] if not is_virtual(name)],
             "virtual": [name for name in names["speakers"] if is_virtual(name)],
             "defaults": defaults,
-            "warnings": self._route_warnings(defaults["speakers"], defaults["microphones"]),
+            "warnings": self._route_warnings(defaults, names),
         }
 
     def dirs(self, path: str) -> Event:
@@ -334,11 +334,18 @@ class Volvex:
             **self.voice.router.stats,
         }
 
-    def _route_warnings(self, default_speaker: str, default_mic: str) -> list[str]:
+    def _route_warnings(self, defaults: dict[str, str], names: dict[str, list[str]]) -> list[str]:
         audio = self.config.audio
-        speaker = audio.speaker or default_speaker
-        mic = audio.mic or default_mic
-        warnings = []
+        speaker = audio.speaker or defaults["speakers"]
+        mic = audio.mic or defaults["microphones"]
+        warnings = [
+            f"{label} “{chosen}” is not connected."
+            for label, chosen, found in (
+                ("Others' voice:", audio.speaker, names["speakers"]),
+                ("Your voice:", audio.mic, names["microphones"]),
+            )
+            if chosen and not any(chosen.lower() in name.lower() for name in found)
+        ]
         if is_virtual(speaker):
             warnings.append(f"Others' voice is a virtual device ({speaker}). Choose your speaker.")
         if is_virtual(mic):
