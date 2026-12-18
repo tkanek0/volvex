@@ -18,8 +18,10 @@ from volvex.voice import is_installed, run_setup
 
 _ROOT = Path(__file__).resolve().parents[2]
 LOG_PATH = HOME_DIR / "app.log"
-ICON_PATH = _ROOT / "ui" / "public" / "volvex.ico"
-"""The app icon (made from ui/public/favicon.svg)."""
+ICON_PATH = (
+    _ROOT / "ui" / "public" / ("volvex-mac.png" if sys.platform == "darwin" else "volvex.ico")
+)
+"""The app icon: ui/public/favicon.svg, on macOS framed as volvex-mac.svg."""
 
 
 def install() -> int:

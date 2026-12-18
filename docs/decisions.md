@@ -349,3 +349,11 @@ The To others description also drops the hint built from the device name (CABLE 
 **Reason**: Decision 2 assumed `soundcard`'s loopback, which macOS does not have (checked on a Mac: no loopback devices). The tap works like Windows loopback and needs no driver and no audio setup by the user, only one permission prompt.
 
 **Rejected alternatives**: BlackHole with a Multi-Output Device (a second virtual cable, Audio MIDI Setup by hand, and the volume keys stop working on a Multi-Output Device), ScreenCaptureKit (asks for the screen recording permission, which macOS keeps reminding about, to get audio only), calling Core Audio from Python with ctypes (the tap API is Objective-C and the IO callback is real-time, so a helper process is simpler).
+
+## 44. Give the macOS icon a rounded-square background (2026-12-18)
+
+**Decision**: On macOS the app uses `ui/public/volvex-mac.png`, rendered from `ui/public/volvex-mac.svg`: the V of `favicon.svg` scaled by 1.25 on an 824 × 824 rounded square (corner radius 185) in a 1024 canvas, following Apple's icon grid. The background is `#2d3646`, the lightest of the UI's backgrounds (`--selected`). Windows keeps the transparent `volvex.ico` (decision 40).
+
+**Reason**: macOS app icons are rounded squares; a transparent one looks out of place in the Dock, and macOS 26 shrinks icons without their own background onto a gray tile. The lightest UI background keeps the icon tied to the app while staying dark enough for the green and amber.
+
+**Rejected alternatives**: The transparent icon on every OS (as in 40), the darkest UI background `--bg` (nearly black, the shape of the tile is lost on a dark Dock).
