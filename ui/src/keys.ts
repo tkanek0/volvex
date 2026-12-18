@@ -3,7 +3,8 @@
  * (KeyboardEvent.key, single letters lower-case). "Mod" is Cmd on macOS, Ctrl elsewhere.
  */
 
-const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+import { IS_MAC } from "./platform";
+
 const MODIFIERS = ["Mod", "Ctrl", "Alt", "Shift", "Meta"] as const;
 
 let bound: string[] = [];

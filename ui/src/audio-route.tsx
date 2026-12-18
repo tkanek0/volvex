@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { Connection } from "./api";
+import { IS_WINDOWS } from "./platform";
 import { DeviceSelect, HintLabel } from "./settings-fields";
 import type { AudioConfig, Devices, Levels, ListenStatus, VoiceSettings, VoiceState } from "./types";
 
@@ -243,9 +244,12 @@ export const AudioRoute = ({ audio, voice, voiceDraft, devices, listen, connecti
           {text}
         </p>
       ))}
-      <p className="hint">
-        Turn off Windows “Listen to this device” for your microphone, or the meeting hears you twice.
-      </p>
+      {IS_WINDOWS && (
+        <p className="hint">
+          Turn off Windows “Listen to this device” for your microphone, or the meeting hears you
+          twice.
+        </p>
+      )}
     </>
   );
 };
