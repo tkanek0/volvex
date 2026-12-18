@@ -12,7 +12,8 @@ export type Connection = {
 
 /**
  * Connect to the server that served this page. The page URL carries the secret
- * (`?t=...`) that the server requires on the WebSocket.
+ * (`?t=...`) that the server requires on the WebSocket. The socket opens when the first
+ * event listener subscribes, so the first status change and the snapshot are not missed.
  */
 export const connect = (): Connection => {
   const token = new URLSearchParams(window.location.search).get("t") ?? "";
@@ -21,6 +22,7 @@ export const connect = (): Connection => {
   const statusListeners = new Set<StatusListener>();
   let socket: WebSocket | null = null;
   let retryMs = 500;
+  let started = false;
 
   const open = (): void => {
     const ws = new WebSocket(url);
@@ -40,7 +42,6 @@ export const connect = (): Connection => {
       retryMs = Math.min(retryMs * 2, 5000);
     };
   };
-  open();
 
   return {
     send: (request) => {
@@ -50,6 +51,10 @@ export const connect = (): Connection => {
     },
     onEvent: (listener) => {
       listeners.add(listener);
+      if (!started) {
+        started = true;
+        open();
+      }
       return () => listeners.delete(listener);
     },
     onStatus: (listener) => {
