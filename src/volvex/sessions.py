@@ -26,7 +26,7 @@ from typing import Any, Literal
 
 from volvex.config import HOME_DIR, AgentPreset, Config, expand, remember_dir, save_section
 from volvex.session.agent import AgentProcess
-from volvex.session.agents import extra_args, find_conversation, new_conversation
+from volvex.session.agents import extra_args, new_conversation, saved_conversation
 from volvex.transcript import LoggedUtterance, SessionLog, Utterance
 
 Event = dict[str, Any]
@@ -354,7 +354,8 @@ class SessionManager:
     def resume(self, session_id: str, cols: int, rows: int) -> Session:
         """Make an ended session live again; its agent continues its own conversation.
 
-        The transcript continues in the same record folder, with the next numbers.
+        The transcript continues in the same record folder, with the next numbers. If the agent
+        never saved its conversation (it had no message yet), a new one starts.
 
         Args:
             session_id: Session to resume.
@@ -366,8 +367,7 @@ class SessionManager:
 
         Raises:
             RuntimeError: If a session is already running, the session is not ended, its
-                working directory or the agent's conversation is gone, or the server is not
-                ready.
+                working directory is gone, or the server is not ready.
         """
         with self._lock:
             session = self._sessions.get(session_id)
@@ -379,12 +379,13 @@ class SessionManager:
                 raise RuntimeError("MCP endpoint not ready")
             if not session.workdir.is_dir():
                 raise RuntimeError(f"no such working directory: {session.workdir}")
-            if not session.conversation:
-                session.conversation = find_conversation(
-                    session.preset.kind, f"Volvex session {session.id}", session.started_at
-                )
-            if not session.conversation:
-                raise RuntimeError(f"the {session.preset.name} conversation was not found")
+            kind = session.preset.kind
+            session.conversation = saved_conversation(
+                kind, session.conversation, f"Volvex session {session.id}", session.started_at
+            )
+            resume = bool(session.conversation)
+            if not resume:
+                session.conversation = new_conversation(kind)
             session.state = "live"
             session.wrap = "none"
             session.ended_at = None
@@ -398,7 +399,7 @@ class SessionManager:
             session.delivered_at = time.time()
             session.pending = [_Request("resumed")]
             self.current_id = session.id
-        self._launch(session, cols, rows, resume=True)
+        self._launch(session, cols, rows, resume=resume)
         return session
 
     def _launch(self, session: Session, cols: int, rows: int, resume: bool) -> None:

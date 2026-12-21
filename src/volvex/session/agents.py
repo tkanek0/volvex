@@ -170,31 +170,40 @@ def codex_home() -> Path:
     return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
 
 
+def claude_home() -> Path:
+    """Claude Code's data folder (``CLAUDE_CONFIG_DIR`` or ``~/.claude``)."""
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+
+
 def new_conversation(kind: AgentKind) -> str:
     """The id Volvex gives the agent's conversation, or "" if the agent picks its own.
 
-    Claude takes an id at launch; Codex's is found afterwards with ``find_conversation``.
+    Claude takes an id at launch; Codex's is found afterwards with ``saved_conversation``.
     """
     return str(uuid.uuid4()) if kind == "claude" else ""
 
 
-def find_conversation(kind: AgentKind, marker: str, since: float) -> str:
-    """Find the id of a conversation the agent picked itself, to resume it.
+def saved_conversation(kind: AgentKind, conversation: str, marker: str, since: float) -> str:
+    """The id of the session's conversation if the agent saved it, so that it can be resumed.
 
-    Codex records each conversation in ``sessions/**/rollout-*.jsonl``, starting with its
-    id, and keeps the developer instructions in it: the one holding ``marker`` (put in the
-    session instructions) is the session's.
+    Agents save a conversation only once it has a message. Claude keeps it in
+    ``projects/<folder>/<id>.jsonl``. Codex records each conversation in
+    ``sessions/**/rollout-*.jsonl``, starting with its id, and keeps the developer
+    instructions in it: the one holding ``marker`` (put in the session instructions) is the
+    session's.
 
     Args:
         kind: Agent kind.
+        conversation: The id Volvex gave the conversation ("" if the agent picked it).
         marker: Text unique to the session's instructions.
         since: The session start: older records are skipped.
 
     Returns:
-        The conversation id, or "" if not found.
+        The conversation id, or "" if it was not saved.
     """
-    if kind != "codex":
-        return ""
+    if kind == "claude":
+        found = conversation and any((claude_home() / "projects").glob(f"*/{conversation}.jsonl"))
+        return conversation if found else ""
     rollouts = sorted(
         (
             p

@@ -168,6 +168,9 @@ def test_ended_sessions_reload_and_resume_their_conversation(setup, monkeypatch)
         return SimpleNamespace(state="running", terminate=lambda: None, idle=lambda: True)
 
     monkeypatch.setattr("volvex.sessions.AgentProcess", fake_agent)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(session.workdir))
+    (session.workdir / "projects" / "folder").mkdir(parents=True)
+    (session.workdir / "projects" / "folder" / "c-1.jsonl").write_text("{}", encoding="utf-8")
     again = SessionManager(manager._config, emit=lambda event: None)
     again.base_url = "http://127.0.0.1:1"
     loaded = again.get(session.id)
@@ -184,8 +187,14 @@ def test_ended_sessions_reload_and_resume_their_conversation(setup, monkeypatch)
     again.shutdown()
 
 
-def test_codex_conversation_is_found_by_the_session_marker(tmp_path: Path, monkeypatch) -> None:
-    from volvex.session.agents import find_conversation
+def test_only_saved_conversations_are_resumed(tmp_path: Path, monkeypatch) -> None:
+    from volvex.session.agents import saved_conversation
+
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    (tmp_path / "projects" / "folder").mkdir(parents=True)
+    (tmp_path / "projects" / "folder" / "c-1.jsonl").write_text("{}", encoding="utf-8")
+    assert saved_conversation("claude", "c-1", "", 0) == "c-1"
+    assert saved_conversation("claude", "c-2", "", 0) == ""  # no message yet: not saved
 
     monkeypatch.setenv("CODEX_HOME", str(tmp_path))
     day = tmp_path / "sessions" / "2026" / "12" / "17"
@@ -194,8 +203,8 @@ def test_codex_conversation_is_found_by_the_session_marker(tmp_path: Path, monke
         meta = {"type": "session_meta", "payload": {"id": f"id-{name}"}}
         text = json.dumps(meta) + "\n" + json.dumps({"text": marker}) + "\n"
         (day / f"rollout-{name}.jsonl").write_text(text, encoding="utf-8")
-    assert find_conversation("codex", "Volvex session m1", 0) == "id-b"
-    assert find_conversation("codex", "Volvex session m1", time.time() + 60) == ""
+    assert saved_conversation("codex", "", "Volvex session m1", 0) == "id-b"
+    assert saved_conversation("codex", "", "Volvex session m1", time.time() + 60) == ""
 
 
 def test_known_dirs_offer_recent_and_trusted_work_folders(tmp_path: Path, monkeypatch) -> None:

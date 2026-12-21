@@ -374,3 +374,10 @@ The To others description also drops the hint built from the device name (CABLE 
 
 **Rejected alternatives**: Freeze Python into the bundle with py2app or PyInstaller (rebuilt after every change), a compiled launcher that keeps running and starts Python as its child (Python then shows its own Dock icon beside Volvex's).
 
+## 47. Start a new conversation when the agent saved none, on resume (2026-12-18)
+
+**Decision**: On resume, Volvex checks that the agent saved the session's conversation (Claude: `projects/*/<id>.jsonl` under `CLAUDE_CONFIG_DIR`; Codex: the rollout holding the session marker, as before). If not, the agent starts a new conversation and the session resumes as usual.
+
+**Reason**: Agents save a conversation only once it has a message, so a session that ended before anything was sent to the agent could not be resumed: Claude exited with an unknown session ID while the session stayed live without an agent. There is nothing to continue in that case, and the transcript still continues in the same record folder.
+
+**Rejected alternatives**: Refuse to resume such a session (the user wants to continue recording in it), detect Claude's error after it exits and relaunch (depends on its message text and shows the error first).
