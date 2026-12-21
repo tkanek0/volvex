@@ -79,7 +79,7 @@ flowchart LR
    you twice.
 3. In the meeting app, select **CABLE Output** as the microphone. It is silent while Volvex is
    not running.
-4. `uv run volvex voice-test` checks the voice that `volvex install` downloaded. Pick the voice in **Settings → Talk**; **Settings → Audio** shows the whole audio route
+4. `uv run volvex voice-test` checks the voice that `volvex install` downloaded. Pick the voice in **Settings → Voice**; **Settings → Audio** shows the whole audio route
    with level meters and warns about wrong devices.
 
 Using VOICEVOX voices requires a credit such as `VOICEVOX:四国めたん` (shown in **Settings**).

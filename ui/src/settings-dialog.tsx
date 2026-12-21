@@ -21,7 +21,7 @@ type Props = {
   onRefreshDevices: () => void;
 };
 
-const SECTIONS = ["Audio", "Transcript", "Behavior", "Talk", "Shortcuts"] as const;
+const SECTIONS = ["Audio", "Transcript", "Behavior", "Voice", "Shortcuts"] as const;
 type Section = (typeof SECTIONS)[number];
 
 const SHORTCUTS: { key: keyof Keys; label: string; hint: string }[] = [
@@ -244,7 +244,7 @@ export const SettingsDialog = ({
     Audio: audioSection,
     Transcript: transcriptSection,
     Behavior: behaviorSection,
-    Talk: voiceSection,
+    Voice: voiceSection,
     Shortcuts: shortcutsSection,
   };
 

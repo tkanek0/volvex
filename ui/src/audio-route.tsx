@@ -205,7 +205,7 @@ export const AudioRoute = ({ audio, voice, voiceDraft, devices, listen, connecti
           <Node x={215} y={28} title="Transcript" hint="Others' voice and your voice are transcribed while listening.">
             <span className="route-note">{listen === "on" ? "listening" : listen === "off" ? "paused" : listen}</span>
           </Node>
-          <Node x={215} y={236} title="Agent voice" hint="What the agent says with its speak tool (VOICEVOX). Choose the voice in Talk.">
+          <Node x={215} y={236} title="Agent voice" hint="What the agent says with its speak tool (VOICEVOX). Choose the voice in Settings → Voice.">
             <span className="route-note">
               {voice === null || voice.status === "missing"
                 ? "not set up"
