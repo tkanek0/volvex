@@ -51,7 +51,9 @@ class Volvex:
         self._transcriber: CohereLocalTranscriber | None = None
         self._listener: Any = None  # volvex.pipeline.Listener, imported lazily
         self._listen_status: ListenStatus = "off"
+        self._listen_gen = 0  # bumped on every start and stop: a stale start gives up
         self._lock = threading.Lock()
+        self._load_lock = threading.Lock()
 
     # ---- snapshot ----------------------------------------------------------------------
 
@@ -142,7 +144,9 @@ class Volvex:
         self.sessions.mark_ending()
 
         def finish() -> None:
-            listener = self._listener
+            with self._lock:
+                self._listen_gen += 1  # a start still loading the model gives up
+                listener = self._listener
             if listener is not None:
                 self._set_status("stopping")
                 listener.stop(drain=True)
@@ -166,21 +170,36 @@ class Volvex:
                 if current is None or not (current.state == "live" or current.wrap == "wrapping"):
                     self._notice("error", "Start a session first.")
                     return
+                self._listen_gen += 1
                 self._set_status("loading")
-                threading.Thread(target=self._start_listening, daemon=True).start()
+                threading.Thread(
+                    target=self._start_listening, args=(self._listen_gen,), daemon=True
+                ).start()
+            elif not on and self._listen_status == "loading":
+                self._listen_gen += 1
+                self._set_status("off")
             elif not on and self._listen_status == "on":
+                self._listen_gen += 1
                 self._set_status("stopping")
                 listener = self._listener
                 threading.Thread(target=self._stop_listening, args=(listener,), daemon=True).start()
 
-    def _start_listening(self) -> None:
+    def _start_listening(self, gen: int) -> None:
+        """Load the model and start the listener, unless listening was stopped meanwhile.
+
+        Args:
+            gen: ``_listen_gen`` when this start was requested.
+        """
         try:
             from volvex.pipeline import Listener
 
             self._capture_settings()  # fail fast on a missing device, before the model loads
-            if self._transcriber is None:
-                self._notice("info", "Loading the transcription model (first time takes ~1 min)...")
-                self._transcriber = _load_transcriber(self.config.audio)
+            with self._load_lock:
+                if self._transcriber is None:
+                    self._notice(
+                        "info", "Loading the transcription model (first time takes ~1 min)..."
+                    )
+                    self._transcriber = _load_transcriber(self.config.audio)
             # Settings may have changed while the model was loading.
             self._apply_transcript_options()
             sources, vad_config = self._capture_settings()
@@ -192,23 +211,28 @@ class Volvex:
                 # The agent's voice comes back through the speaker loopback ("others").
                 mute=lambda label, at: label == "others" and self.voice.is_active(at),
             )
-            listener.start(sources)
-            self._listener = listener
+            with self._lock:
+                if gen != self._listen_gen:
+                    return  # stopped, or the session ended, while the model loaded
+                listener.start(sources)
+                self._listener = listener
+                self._set_status("on")
             self._notice_sources(sources)
-            self._set_status("on")
             listener.join()  # returns when capture fails or after stop
             with self._lock:
-                if self._listen_status == "on":  # stopped by an error, not by the user
+                if gen == self._listen_gen:  # stopped by an error, not by the user
                     self._set_status("off")
         except DeviceNotFoundError as exc:
-            self._notice(
-                "error", f"Could not start listening: {exc} Choose another in Settings → Audio."
-            )
-            self._set_status("off")
+            self._start_failed(gen, f"{exc} Choose another in Settings → Audio.")
         except Exception as exc:  # noqa: BLE001 - surface to the UI, details to the log
             traceback.print_exc()
-            self._notice("error", f"Could not start listening: {exc}")
-            self._set_status("off")
+            self._start_failed(gen, str(exc))
+
+    def _start_failed(self, gen: int, reason: str) -> None:
+        self._notice("error", f"Could not start listening: {reason}")
+        with self._lock:
+            if gen == self._listen_gen:
+                self._set_status("off")
 
     def _quiet_since(self) -> float | None:
         listener = self._listener

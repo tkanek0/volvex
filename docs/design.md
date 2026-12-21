@@ -50,6 +50,7 @@ flowchart LR
 - Transcription runs Cohere Transcribe 2 Nano on the CPU (`transcribe/cohere_local.py`). CPU inference does not get faster when parallelized, so there is a single worker. The model is loaded at a pinned revision (`NANO_REVISION`) so that upstream updates do not trigger a re-download at startup.
 - "others" is what plays on the chosen speaker (`audio/capture.py` `loopback_source`). On Windows it is WASAPI loopback through `soundcard`. macOS has no loopback, so a Core Audio process tap (macOS 14.2+) captures that speaker instead (`audio/tap.py`, below).
 - The agent's voice comes back from the headphones into the loopback, so while voice output is playing, the `others` audio is replaced with silence (`mute`).
+- The model is loaded the first time listening starts, which can take a minute; meanwhile the state is `loading`. Pausing, or the session ending, during that time cancels the start: every start and stop bumps a counter (`_listen_gen`), and a start whose number is no longer the latest gives up once the model is loaded, so at most one listener runs. The model itself is loaded once (`_load_lock`).
 - Setting changes are applied without stopping listening. Language and mode take effect from the next utterance; for devices and the silence length that ends a segment, only the capture is swapped (`replace_sources`).
 
 ### The process tap on macOS (`audio/tap.swift`, `audio/tap.py`)
