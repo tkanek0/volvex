@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from collections.abc import Callable
+from typing import Any, Literal
 
 import numpy as np
 import torch
@@ -41,9 +42,9 @@ class CohereLocalTranscriber:
     ) -> None:
         self._language = language
         self._mode = mode
-        self._processor = AutoProcessor.from_pretrained(model_id, revision=revision)
-        self._model = AutoModelForSpeechSeq2Seq.from_pretrained(
-            model_id, revision=revision, dtype=dtype
+        self._processor = _cached_first(AutoProcessor.from_pretrained, model_id, revision)
+        self._model = _cached_first(
+            AutoModelForSpeechSeq2Seq.from_pretrained, model_id, revision, dtype=dtype
         ).to(device)
         self._model.eval()
         # The first call is much slower (lazy init); pay it here, not on the first utterance.
@@ -77,3 +78,17 @@ class CohereLocalTranscriber:
             outputs, skip_special_tokens=True, audio_chunk_index=inputs["audio_chunk_index"]
         )
         return str(texts[0]).strip()
+
+
+def _cached_first(
+    load: Callable[..., Any], model_id: str, revision: str | None, **kwargs: Any
+) -> Any:
+    """Load from the local cache, and download only if it is not there.
+
+    Online, ``from_pretrained`` asks the Hub about every file even when cached, which can
+    take minutes on a network where IPv6 does not route (see docs/design.md).
+    """
+    try:
+        return load(model_id, revision=revision, local_files_only=True, **kwargs)
+    except OSError:
+        return load(model_id, revision=revision, **kwargs)

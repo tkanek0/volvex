@@ -381,3 +381,11 @@ The To others description also drops the hint built from the device name (CABLE 
 **Reason**: Agents save a conversation only once it has a message, so a session that ended before anything was sent to the agent could not be resumed: Claude exited with an unknown session ID while the session stayed live without an agent. There is nothing to continue in that case, and the transcript still continues in the same record folder.
 
 **Rejected alternatives**: Refuse to resume such a session (the user wants to continue recording in it), detect Claude's error after it exits and relaunch (depends on its message text and shows the error first).
+
+## 48. Load the transcription model from the local cache first (2026-12-18)
+
+**Decision**: The model and its processor are loaded with `local_files_only=True` first; only if that fails (not cached yet) are they loaded online, which downloads them.
+
+**Reason**: Online, `from_pretrained` asks the Hub about every file even for a cached, pinned revision. On a network where IPv6 does not route, connecting to huggingface.co waits about 21 s for each of its eight IPv6 addresses before IPv4, so listening started after about 3 minutes instead of 3 seconds. The revision is pinned, so the cache cannot be out of date.
+
+**Rejected alternatives**: Set `HF_HUB_OFFLINE` for the whole process (the first download would fail), leave it to the network setup (other users' networks have the same problem).
