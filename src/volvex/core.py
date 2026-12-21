@@ -323,9 +323,14 @@ class Volvex:
         self._emit({"type": "keys", "keys": asdict(keys)})
 
     def devices(self) -> Event:
-        """Available speakers and microphones, the defaults, and problems in the audio route."""
+        """Available speakers and microphones, the defaults, and problems in the audio route.
+
+        The audio route is reopened first if it failed or its devices changed, so that
+        refreshing the list after a device comes or goes brings it back.
+        """
         from volvex.audio.capture import list_devices
 
+        self.voice.refresh_route()
         found = list_devices()
         defaults = {
             kind: next((name[2:] for name in names if name.startswith("*")), "")

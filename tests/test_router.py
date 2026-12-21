@@ -92,3 +92,49 @@ def test_speaker_plays_through_the_sink_and_stop_clears_it() -> None:
         assert True in states and states[-1] is False
     finally:
         router.close()
+
+
+def test_refreshing_reopens_the_route_only_when_it_is_stale(tmp_path, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from volvex.config import Config
+    from volvex.voice.output import VoiceOutput
+
+    opened: list[str] = []
+    router = SimpleNamespace(
+        start=lambda output, mic, monitor: opened.append(mic.name),
+        close=lambda: None,
+        running=True,
+    )
+    monkeypatch.setattr("volvex.voice.output.AudioRouter", lambda on_error: router)
+    mic = {"name": "USB mic"}
+
+    def targets(self):
+        if mic["name"] is None:
+            raise RuntimeError("no microphone")
+        device = SimpleNamespace(name="CABLE Input")
+        return {"output": device, "mic": SimpleNamespace(name=mic["name"]), "monitor": None}
+
+    monkeypatch.setattr(VoiceOutput, "_route_targets", targets)
+    path = tmp_path / "config.toml"
+    path.write_text("", encoding="utf-8")
+    config = Config(path=path)
+    config.voice.dir = str(tmp_path / "voicevox")  # no engine: nothing is loaded or played
+    voice = VoiceOutput(config, emit=lambda event: None)
+    voice.restart_route()
+    opened.clear()
+    voice.refresh_route()
+    assert opened == []  # nothing changed
+    voice._on_stream_lost("the microphone stream failed")
+    voice.refresh_route()
+    assert opened == ["USB mic"]  # replugged
+    mic["name"] = "Built-in mic"  # the default moved after an unplug
+    voice.refresh_route()
+    assert opened == ["USB mic", "Built-in mic"]
+    mic["name"] = None
+    voice.refresh_route()
+    voice.refresh_route()  # the same failure is not retried
+    assert opened == ["USB mic", "Built-in mic"]
+    mic["name"] = "USB mic"
+    voice.refresh_route()
+    assert opened[-1] == "USB mic"

@@ -51,7 +51,9 @@ class VoiceOutput:
         self._queued = 0
         self._route_error = ""
         self._route_devices: dict[str, str] = {}
-        self.router = AudioRouter(on_error=self._route_failed)
+        self._route_key: dict[str, str] | None = None  # devices of the last (re)open
+        self._stream_lost = False
+        self.router = AudioRouter(on_error=self._on_stream_lost)
         self._speaker = Speaker(
             synthesize=self._synthesize,
             sink=self.router,
@@ -125,30 +127,39 @@ class VoiceOutput:
         """(Re)open the audio route with the configured devices."""
         self._route_error = ""
         self._route_devices = {}
+        self._route_key = None
+        self._stream_lost = False
         try:
-            output = self._virtual_mic()
-            if output is None:
+            devices = self._route_targets()
+            self._route_key = _names(devices)
+            if devices["output"] is None:
                 self.router.close()
                 self._route_failed(
                     "No virtual microphone (e.g. VB-CABLE 'CABLE Input') was found: the meeting "
                     "hears neither your microphone nor the agent."
                 )
                 return
-            mic = find_microphone(self._config.audio.mic or None)
-            monitor = self._monitor_device() if self._config.voice.monitor else None
-            if monitor is not None and monitor.id == output.id:
-                monitor = None
-            self.router.start(output, mic, monitor)
-            self._route_devices = {
-                name: str(device.name)
-                for name, device in (("output", output), ("mic", mic), ("monitor", monitor))
-                if device is not None
-            }
+            self.router.start(devices["output"], devices["mic"], devices["monitor"])
+            self._route_devices = self._route_key
         except Exception as exc:  # noqa: BLE001 - surface to the UI
             self.router.close()
             self._route_failed(f"Could not open the audio route: {exc}")
             return
         self._emit(self.state())
+
+    def refresh_route(self) -> None:
+        """Reopen the audio route if one of its streams failed or it would open other devices.
+
+        After a device is unplugged its stream may fail, or keep running on nothing while the
+        default device moves to another one. A route that could not be opened is retried only
+        once its devices change, so that refreshing does not repeat the same error.
+        """
+        try:
+            key: dict[str, str] | None = _names(self._route_targets())
+        except Exception:  # noqa: BLE001 - restart_route reports it
+            key = None
+        if self._stream_lost or key != self._route_key:
+            self.restart_route()
 
     def close(self) -> None:
         """Close the audio route."""
@@ -233,6 +244,15 @@ class VoiceOutput:
                 return found
         return None
 
+    def _route_targets(self) -> dict[str, Any]:
+        """The devices the route opens now: the virtual microphone, the microphone, the monitor."""
+        output = self._virtual_mic()
+        monitor = self._monitor_device() if self._config.voice.monitor else None
+        if monitor is not None and output is not None and monitor.id == output.id:
+            monitor = None
+        mic = find_microphone(self._config.audio.mic or None) if output is not None else None
+        return {"output": output, "mic": mic, "monitor": monitor}
+
     def _monitor_device(self) -> Any:
         """The user's own speaker: the one the meeting plays on (``[audio] speaker``)."""
         import soundcard as sc
@@ -243,6 +263,10 @@ class VoiceOutput:
     def _error_notice(self, message: str) -> None:
         self._emit({"type": "notice", "level": "error", "text": message})
 
+    def _on_stream_lost(self, message: str) -> None:
+        self._stream_lost = True
+        self._route_failed(message)
+
     def _route_failed(self, message: str) -> None:
         self._route_error = message
         self._error_notice(message)
@@ -252,3 +276,7 @@ class VoiceOutput:
         if (speaking, queued) != (self._speaking, self._queued):
             self._speaking, self._queued = speaking, queued
             self._emit({"type": "voice_activity", "speaking": speaking, "queued": queued})
+
+
+def _names(devices: dict[str, Any]) -> dict[str, str]:
+    return {role: str(device.name) for role, device in devices.items() if device is not None}

@@ -389,3 +389,11 @@ The To others description also drops the hint built from the device name (CABLE 
 **Reason**: Online, `from_pretrained` asks the Hub about every file even for a cached, pinned revision. On a network where IPv6 does not route, connecting to huggingface.co waits about 21 s for each of its eight IPv6 addresses before IPv4, so listening started after about 3 minutes instead of 3 seconds. The revision is pinned, so the cache cannot be out of date.
 
 **Rejected alternatives**: Set `HF_HUB_OFFLINE` for the whole process (the first download would fail), leave it to the network setup (other users' networks have the same problem).
+
+## 49. Reopen a stale audio route when the device list is refreshed (2026-12-21)
+
+**Decision**: When the device list is requested (Settings opens, Refresh devices), the audio route is reopened if one of its streams failed or the devices it would open differ from those of its last open. A route that could not be opened is retried only once those devices change.
+
+**Reason**: After the microphone was unplugged, the route stayed broken until Volvex restarted, so the meeting no longer heard the user even after plugging it back in. A stream does not always fail: it may keep running on nothing while the default microphone moves to another device, so comparing the devices catches that case too. Not retrying the same failure keeps Settings from repeating its error popup, e.g. when no virtual cable is installed.
+
+**Rejected alternatives**: Retry on a timer while the route is broken (one more thread for a rare event), reopen the route on every refresh (a short gap in what the meeting hears whenever Settings opens), restart listening on refresh too (Resume listening already does it, with its own notice).
