@@ -3,6 +3,7 @@ name = "volvex"
 version = "0.1.0"
 description = "Let an AI agent listen to and speak in any meeting through OS audio I/O"
 readme = "README.md"
+license = "MIT"
 requires-python = ">=3.14"
 dependencies = [
     "numpy>=2.5",

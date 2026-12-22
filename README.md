@@ -160,3 +160,16 @@ The local server binds to 127.0.0.1 only. The UI WebSocket can type into agent t
 requires a secret generated per run (in the window URL). Each meeting's MCP endpoint and
 channel stream require their own secret, kept in `~/.volvex/run/<id>/` and deleted when the
 meeting ends.
+
+## License
+
+Volvex is released under the [MIT License](LICENSE). The models, voices and drivers it uses keep
+their own terms:
+
+- [Cohere Transcribe 2 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano):
+  Apache 2.0.
+- [Silero VAD](https://github.com/snakers4/silero-vad): MIT.
+- [VOICEVOX](https://voicevox.hiroshiba.jp/): the terms you accept in `volvex install`, plus each
+  voice's own terms; using a voice requires its credit (see [Agent voice](#agent-voice-one-time)).
+- [VB-CABLE](https://vb-audio.com/Cable/) and [BlackHole](https://github.com/ExistentialAudio/BlackHole):
+  installed separately under their own licenses.
