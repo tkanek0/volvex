@@ -70,6 +70,30 @@ def test_router_mixes_mic_and_voice() -> None:
     assert router.levels() == {"mic": None, "output": None, "monitor": None}
 
 
+class BrokenOutput:
+    @contextmanager
+    def player(self, samplerate: int, blocksize: int | None = None):
+        def play(data: np.ndarray, wait: bool = True) -> None:
+            raise RuntimeError("device invalidated")
+
+        yield type("Player", (), {"play": staticmethod(play), "_queue": ()})
+
+
+def test_a_failed_stream_does_not_hold_the_voice_back() -> None:
+    errors: list[str] = []
+    router = AudioRouter(on_error=errors.append)
+    output = FakeOutput()
+    router.start(output, monitor=BrokenOutput())
+    try:
+        time.sleep(0.1)
+        router.play(np.full(RATE // 10, 0.5, dtype=np.float32), RATE)
+        time.sleep(0.25)
+        assert errors and np.isclose(output.audio(), 0.5).any()
+        assert not router.pending() and router.running
+    finally:
+        router.close()
+
+
 def test_speaker_plays_through_the_sink_and_stop_clears_it() -> None:
     router = AudioRouter(on_error=lambda message: None)
     output = FakeOutput()

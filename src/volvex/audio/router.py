@@ -253,16 +253,24 @@ class AudioRouter:
         lagging: deque[np.ndarray] = deque()
         if name == "monitor":
             self._lagging = lagging
-        # macOS shares one buffer size among all clients of a device, so keep the device's own.
-        with device.player(samplerate=RATE, blocksize=None if _MAC else _PLAYER_BLOCK) as player:
-            while not stop.is_set():
-                chunk = voice.pull(CHUNK)
-                if name == "monitor":
-                    chunk = _lag(lagging, chunk, round(self.monitor_delay * RATE / CHUNK))
-                if with_mic:
-                    chunk = np.clip(chunk + mic.pull(CHUNK), -1.0, 1.0)
-                self._peak(name, chunk)
-                _play(player, chunk.reshape(-1, 1))  # one channel is copied to all of them
+        try:
+            # macOS shares one buffer size among all clients of a device, so keep the device's own.
+            blocksize = None if _MAC else _PLAYER_BLOCK
+            with device.player(samplerate=RATE, blocksize=blocksize) as player:
+                while not stop.is_set():
+                    chunk = voice.pull(CHUNK)
+                    if name == "monitor":
+                        chunk = _lag(lagging, chunk, round(self.monitor_delay * RATE / CHUNK))
+                    if with_mic:
+                        chunk = np.clip(chunk + mic.pull(CHUNK), -1.0, 1.0)
+                    self._peak(name, chunk)
+                    _play(player, chunk.reshape(-1, 1))  # one channel is copied to all of them
+        except Exception:
+            # Forget the failed stream, or its queue would never drain and speech never end.
+            if self._voice.get(name) is voice:
+                del self._voice[name]
+            lagging.clear()
+            raise
 
     def _peak(self, name: str, samples: np.ndarray) -> None:
         if name in self._peaks and len(samples):
