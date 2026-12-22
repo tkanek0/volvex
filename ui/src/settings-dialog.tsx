@@ -22,6 +22,7 @@ type Props = {
 };
 
 const SECTIONS = ["Audio", "Transcript", "Behavior", "Voice", "Shortcuts"] as const;
+const THREAD_CHOICES = [1, 2, 4, 6, 8, 0];
 type Section = (typeof SECTIONS)[number];
 
 const SHORTCUTS: { key: keyof Keys; label: string; hint: string }[] = [
@@ -219,6 +220,20 @@ export const SettingsDialog = ({
           </Field>
           <Field label="Speed" hint="Speaking rate; 1.0 is normal.">
             <NumberField value={voiceDraft.speed} min={0.5} max={2} step={0.1} onCommit={(v) => setVoice("speed", v)} />
+          </Field>
+        </div>
+        <div className="row">
+          <Field
+            label="Synthesis threads"
+            hint="CPU threads for the voice. Fewer leave the CPU to the audio, which can crackle while the next sentence is synthesized; too few make speech start late."
+          >
+            <select value={voiceDraft.threads} onChange={(e) => setVoice("threads", Number(e.target.value))}>
+              {THREAD_CHOICES.map((n) => (
+                <option key={n} value={n}>
+                  {n === 0 ? "All" : n}
+                </option>
+              ))}
+            </select>
           </Field>
         </div>
         <div className="section-actions">

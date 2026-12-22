@@ -85,6 +85,7 @@ class VoiceOutput:
             "config": {
                 "style_id": voice.style_id,
                 "speed": voice.speed,
+                "threads": voice.threads,
                 "output": voice.output,
                 "monitor": voice.monitor,
             },
@@ -185,24 +186,30 @@ class VoiceOutput:
         return None
 
     def update(self, values: dict[str, Any]) -> None:
-        """Change and persist voice settings; a device change reopens the audio route.
+        """Change and persist voice settings; a device change reopens the audio route and a
+        thread change rebuilds the synthesizer.
 
         Args:
-            values: Any of style_id, speed, output, monitor.
+            values: Any of style_id, speed, threads, output, monitor.
         """
         voice = self._config.voice
         before = (voice.output, voice.monitor)
+        threads = voice.threads
         if "style_id" in values:
             voice.style_id = int(values["style_id"])
         if "speed" in values:
             voice.speed = min(2.0, max(0.5, float(values["speed"])))
+        if "threads" in values:
+            voice.threads = max(0, int(values["threads"]))
         if "output" in values:
             voice.output = str(values["output"])
         if "monitor" in values:
             voice.monitor = bool(values["monitor"])
-        keys = ("style_id", "speed", "output", "monitor")
+        keys = ("style_id", "speed", "threads", "output", "monitor")
         save_section(self._config, "voice", {key: getattr(voice, key) for key in keys})
         self._emit(self.state())
+        if voice.threads != threads and self._engine is not None:
+            self._engine.set_threads(voice.threads)
         if (voice.output, voice.monitor) != before:
             self.restart_route()
 
@@ -210,7 +217,8 @@ class VoiceOutput:
 
     def _load(self) -> None:
         try:
-            self._engine = VoicevoxEngine(self._config.voice.home)
+            voice = self._config.voice
+            self._engine = VoicevoxEngine(voice.home, voice.threads)
             self._status = "ready"
         except Exception as exc:  # noqa: BLE001 - surface to the UI, details to the log
             traceback.print_exc()

@@ -129,6 +129,7 @@ uv run volvex voice-test "こんにちは"            # Speak with the configure
 | `[keys] send` / `stop` | Shortcuts (e.g. `Mod+Enter`; `Mod` is Ctrl on Windows and Cmd on macOS) |
 | `[sessions] recent` | Recently used working directories (managed by Volvex) |
 | `[voice] style_id` / `speed` | VOICEVOX voice and speed |
+| `[voice] threads` | CPU threads for synthesis (`0` = all cores; default 4). Changing it in Settings takes effect after a few seconds |
 | `[voice] output` | Virtual microphone (`""` = auto-detect `CABLE Input` / `BlackHole`). While Volvex is running, the microphone and the AI's voice are continuously sent here |
 | `[voice] monitor` | Whether to also play the AI's voice to yourself (on the `[audio] speaker` speakers) |
 | `[voice] dir` | Location of VOICEVOX (`""` = `~/.volvex/voicevox`) |

@@ -157,7 +157,7 @@ flowchart LR
 ## Speaking: voice output (`voice/`)
 
 - The agent speaks with the MCP `speak`. Only the text passed to `speak` is heard in the meeting; normal replies are visible only to the user.
-- VOICEVOX CORE is used in-process. The synchronous API holds the GIL during synthesis and stalls capture, so the asyncio API runs on a dedicated event loop.
+- VOICEVOX CORE is used in-process. The synchronous API holds the GIL during synthesis and stalls capture, so the asyncio API runs on a dedicated event loop. Its thread count (`[voice] threads`) is limited, because the next sentence is synthesized while the current one plays and, on all cores, it starves the audio streams. The count is fixed when the synthesizer is created, so changing it rebuilds the synthesizer and reloads the voices in use under the engine's lock; synthesis waits meanwhile.
 - Text is synthesized sentence by sentence, and the next sentence is synthesized while the current one plays. Synthesized audio is passed to the audio router; voice output does not open devices. Stopping clears the router's queue.
 
 ### Audio router (`audio/router.py`)

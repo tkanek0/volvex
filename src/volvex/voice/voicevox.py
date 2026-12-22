@@ -100,9 +100,10 @@ class VoicevoxEngine:
 
     Args:
         home: Folder prepared by ``run_setup``.
+        threads: CPU threads for synthesis (0 = all cores).
     """
 
-    def __init__(self, home: Path) -> None:
+    def __init__(self, home: Path, threads: int = 0) -> None:
         if not is_installed(home):
             raise RuntimeError("VOICEVOX is not set up; run `volvex install` once.")
         self._home = home
@@ -110,19 +111,20 @@ class VoicevoxEngine:
         threading.Thread(target=self._loop.run_forever, name="voicevox", daemon=True).start()
         self._styles: dict[int, tuple[VoiceStyle, Path]] = {}
         self._loaded: set[Path] = set()
-        self._run(self._open())
+        self._run(self._open(threads))
 
     def _run(self, coroutine: Coroutine[Any, Any, T]) -> T:
         return asyncio.run_coroutine_threadsafe(coroutine, self._loop).result()
 
-    async def _open(self) -> None:
-        from voicevox_core.asyncio import Onnxruntime, OpenJtalk, Synthesizer, VoiceModelFile
+    async def _open(self, threads: int) -> None:
+        from voicevox_core.asyncio import Onnxruntime, OpenJtalk, VoiceModelFile
 
         self._model_file = VoiceModelFile
         library = next((self._home / "onnxruntime" / "lib").glob("*onnxruntime*.*"))
-        runtime = await Onnxruntime.load_once(filename=str(library))
+        self._runtime = await Onnxruntime.load_once(filename=str(library))
         dictionary = next(p for p in (self._home / "dict").iterdir() if p.is_dir())
-        self._synth = Synthesizer(runtime, await OpenJtalk.new(str(dictionary)))
+        self._open_jtalk = await OpenJtalk.new(str(dictionary))
+        self._synth = self._synthesizer(threads)
         self._lock = asyncio.Lock()
         for path in sorted((self._home / "models" / "vvms").glob("*.vvm")):
             async with await VoiceModelFile.open(path) as model:
@@ -131,6 +133,28 @@ class VoicevoxEngine:
                         if style.type in ("talk", "streaming_talk"):
                             voice = VoiceStyle(style.id, character.name, style.name)
                             self._styles[style.id] = (voice, path)
+
+    def _synthesizer(self, threads: int) -> Any:
+        from voicevox_core.asyncio import Synthesizer
+
+        return Synthesizer(self._runtime, self._open_jtalk, cpu_num_threads=threads)
+
+    def set_threads(self, threads: int) -> None:
+        """Rebuild the synthesizer with another thread count, reloading the voices in use.
+
+        Synthesis waits until it is done (a few seconds).
+        """
+        self._run(self._rebuild(threads))
+
+    async def _rebuild(self, threads: int) -> None:
+        async with self._lock:
+            self._synth = self._synthesizer(threads)
+            for path in self._loaded:
+                await self._load(path)
+
+    async def _load(self, path: Path) -> None:
+        async with await self._model_file.open(path) as model:
+            await self._synth.load_voice_model(model)
 
     def styles(self) -> list[VoiceStyle]:
         """All talk voices, ordered by style id."""
@@ -168,8 +192,7 @@ class VoicevoxEngine:
         _, path = self._styles[style_id]
         async with self._lock:
             if path not in self._loaded:
-                async with await self._model_file.open(path) as model:
-                    await self._synth.load_voice_model(model)
+                await self._load(path)
                 self._loaded.add(path)
             query = await self._synth.create_audio_query(text, style_id)
             query.speed_scale = speed

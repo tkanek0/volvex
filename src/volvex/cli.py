@@ -150,7 +150,7 @@ def _cmd_voice_test(args: argparse.Namespace) -> int:
     from volvex.voice import VoicevoxEngine
 
     voice = load_config().voice
-    engine = VoicevoxEngine(voice.home)
+    engine = VoicevoxEngine(voice.home, voice.threads)
     style = engine.style(voice.style_id)
     print(f"Voice: {style.label} (credit: VOICEVOX:{style.character})")
     samples, rate = engine.synthesize(args.text, voice.style_id, voice.speed)

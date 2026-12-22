@@ -87,6 +87,7 @@ export type Keys = { send: string; stop: string };
 export type VoiceSettings = {
   style_id: number;
   speed: number;
+  threads: number;
   output: string;
   monitor: boolean;
 };

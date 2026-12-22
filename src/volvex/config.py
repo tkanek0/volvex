@@ -79,6 +79,8 @@ stop = "Mod+."      # stop the agent's voice
 # Using it requires a credit such as "VOICEVOX:四国めたん".
 style_id = 2  # voice; pick it in the app (Settings)
 speed = 1.0
+# CPU threads for synthesis (0 = all cores). Fewer leave the CPU to the audio streams.
+threads = 4
 # Substring of the virtual microphone the meeting hears ("" = find "CABLE Input" or
 # "BlackHole"). Set the meeting app's microphone to its other end.
 output = ""
@@ -197,6 +199,7 @@ class VoiceConfig:
     Attributes:
         style_id: VOICEVOX voice.
         speed: Speaking rate (1.0 = normal).
+        threads: CPU threads for synthesis (0 = all cores).
         output: Substring of the virtual microphone ("" = auto-detect).
         monitor: Also play on the user's speaker (the one in ``AudioConfig.speaker``).
         dir: VOICEVOX files ("" = ``~/.volvex/voicevox``).
@@ -205,6 +208,7 @@ class VoiceConfig:
 
     style_id: int = 2
     speed: float = 1.0
+    threads: int = 4
     output: str = ""
     monitor: bool = True
     dir: str = ""

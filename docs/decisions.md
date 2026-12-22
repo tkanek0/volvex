@@ -397,3 +397,11 @@ The To others description also drops the hint built from the device name (CABLE 
 **Reason**: After the microphone was unplugged, the route stayed broken until Volvex restarted, so the meeting no longer heard the user even after plugging it back in. A stream does not always fail: it may keep running on nothing while the default microphone moves to another device, so comparing the devices catches that case too. Not retrying the same failure keeps Settings from repeating its error popup, e.g. when no virtual cable is installed.
 
 **Rejected alternatives**: Retry on a timer while the route is broken (one more thread for a rare event), reopen the route on every refresh (a short gap in what the meeting hears whenever Settings opens), restart listening on refresh too (Resume listening already does it, with its own notice).
+
+## 50. Limit VOICEVOX's CPU threads and make the count a setting (2026-12-22)
+
+**Decision**: Synthesize with 4 CPU threads by default (`[voice] threads`, 0 = all cores), selectable in Settings → Voice. A change rebuilds the synthesizer at once instead of after a restart.
+
+**Reason**: The agent's voice crackled at the start of each reply and recovered gradually, on the virtual microphone and the monitor alike, together with `data discontinuity` warnings. The next sentences are synthesized while the first one plays, and VOICEVOX used every core for seconds (on a Core Ultra 7 265U, about as long as the speech itself), starving the audio threads. Four threads synthesized almost as fast as all cores (20.6 s against 18.8 s for the same text), and with them the crackle went away; choosing All again (what VOICEVOX used before) brought some of it back. The best count depends on the CPU, so it is a setting.
+
+**Rejected alternatives**: Keep all cores (the crackle), fix the count without a setting (CPUs differ too much), raise the audio threads' priority with MMCSS (not needed once synthesis leaves cores free; kept in reserve).
