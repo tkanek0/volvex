@@ -146,6 +146,9 @@ class AudioRouter:
         self._threads: list[threading.Thread] = []
         self._lock = threading.Lock()
         self._peaks: dict[str, float] = {}
+        self._lagging: deque[np.ndarray] = deque()
+        self.monitor_delay = 0.0
+        """Seconds the monitor lags the virtual microphone (read on every step)."""
 
     @property
     def running(self) -> bool:
@@ -210,7 +213,9 @@ class AudioRouter:
 
     def pending(self) -> bool:
         """Whether queued voice is still to be played."""
-        return any(len(q) > 0 for q in list(self._voice.values()))
+        return any(len(q) > 0 for q in list(self._voice.values())) or any(
+            chunk.any() for chunk in list(self._lagging)
+        )
 
     def clear(self) -> None:
         """Drop the queued voice (it stops within one step)."""
@@ -245,10 +250,15 @@ class AudioRouter:
 
     def _render(self, device: Any, name: str, with_mic: bool) -> None:
         stop, voice, mic = self._stop, self._voice[name], self._mic
+        lagging: deque[np.ndarray] = deque()
+        if name == "monitor":
+            self._lagging = lagging
         # macOS shares one buffer size among all clients of a device, so keep the device's own.
         with device.player(samplerate=RATE, blocksize=None if _MAC else _PLAYER_BLOCK) as player:
             while not stop.is_set():
                 chunk = voice.pull(CHUNK)
+                if name == "monitor":
+                    chunk = _lag(lagging, chunk, round(self.monitor_delay * RATE / CHUNK))
                 if with_mic:
                     chunk = np.clip(chunk + mic.pull(CHUNK), -1.0, 1.0)
                 self._peak(name, chunk)
@@ -257,6 +267,16 @@ class AudioRouter:
     def _peak(self, name: str, samples: np.ndarray) -> None:
         if name in self._peaks and len(samples):
             self._peaks[name] = max(self._peaks[name], float(np.abs(samples).max()))
+
+
+def _lag(line: deque[np.ndarray], chunk: np.ndarray, steps: int) -> np.ndarray:
+    """Pass ``chunk`` through a delay line of ``steps`` chunks, resized as ``steps`` changes."""
+    line.append(chunk)
+    while len(line) <= steps:
+        line.appendleft(np.zeros_like(chunk))
+    while len(line) > steps + 1:
+        line.popleft()
+    return line.popleft()
 
 
 def _play(player: Any, chunk: np.ndarray) -> None:

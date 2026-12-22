@@ -86,6 +86,8 @@ threads = 4
 output = ""
 # Also play the voice to you, on the speaker of [audio] speaker.
 monitor = true
+# Play it to you this many ms later than to the meeting (keeps echo cancellation off it).
+monitor_delay = 200
 dir = ""  # "" = ~/.volvex/voicevox
 
 [voice.readings]
@@ -202,6 +204,7 @@ class VoiceConfig:
         threads: CPU threads for synthesis (0 = all cores).
         output: Substring of the virtual microphone ("" = auto-detect).
         monitor: Also play on the user's speaker (the one in ``AudioConfig.speaker``).
+        monitor_delay: Milliseconds the monitor lags the virtual microphone.
         dir: VOICEVOX files ("" = ``~/.volvex/voicevox``).
         readings: Word replacements applied before synthesis.
     """
@@ -211,6 +214,7 @@ class VoiceConfig:
     threads: int = 4
     output: str = ""
     monitor: bool = True
+    monitor_delay: int = 200
     dir: str = ""
     readings: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_READINGS))
 

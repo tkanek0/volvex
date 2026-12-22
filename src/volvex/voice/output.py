@@ -54,6 +54,7 @@ class VoiceOutput:
         self._route_key: dict[str, str] | None = None  # devices of the last (re)open
         self._stream_lost = False
         self.router = AudioRouter(on_error=self._on_stream_lost)
+        self.router.monitor_delay = config.voice.monitor_delay / 1000
         self._speaker = Speaker(
             synthesize=self._synthesize,
             sink=self.router,
@@ -88,6 +89,7 @@ class VoiceOutput:
                 "threads": voice.threads,
                 "output": voice.output,
                 "monitor": voice.monitor,
+                "monitor_delay": voice.monitor_delay,
             },
             "credit": self.credit(),
             "route": {
@@ -190,7 +192,7 @@ class VoiceOutput:
         thread change rebuilds the synthesizer.
 
         Args:
-            values: Any of style_id, speed, threads, output, monitor.
+            values: Any of style_id, speed, threads, output, monitor, monitor_delay.
         """
         voice = self._config.voice
         before = (voice.output, voice.monitor)
@@ -205,7 +207,10 @@ class VoiceOutput:
             voice.output = str(values["output"])
         if "monitor" in values:
             voice.monitor = bool(values["monitor"])
-        keys = ("style_id", "speed", "threads", "output", "monitor")
+        if "monitor_delay" in values:
+            voice.monitor_delay = min(1000, max(0, int(values["monitor_delay"])))
+            self.router.monitor_delay = voice.monitor_delay / 1000
+        keys = ("style_id", "speed", "threads", "output", "monitor", "monitor_delay")
         save_section(self._config, "voice", {key: getattr(voice, key) for key in keys})
         self._emit(self.state())
         if voice.threads != threads and self._engine is not None:

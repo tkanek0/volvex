@@ -235,6 +235,18 @@ export const SettingsDialog = ({
               ))}
             </select>
           </Field>
+          <Field
+            label="Monitor delay (ms)"
+            hint="Plays the agent's voice to you this much later than to the meeting, so that the meeting app's echo cancellation does not take it for an echo of your speaker."
+          >
+            <NumberField
+              value={voiceDraft.monitor_delay}
+              min={0}
+              max={1000}
+              step={50}
+              onCommit={(v) => setVoice("monitor_delay", v)}
+            />
+          </Field>
         </div>
         <div className="section-actions">
           <button onClick={onTestVoice} title="Plays on your own speaker only">

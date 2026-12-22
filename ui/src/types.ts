@@ -90,6 +90,7 @@ export type VoiceSettings = {
   threads: number;
   output: string;
   monitor: boolean;
+  monitor_delay: number;
 };
 
 export type VoiceState = {

@@ -132,6 +132,7 @@ uv run volvex voice-test "こんにちは"            # Speak with the configure
 | `[voice] threads` | CPU threads for synthesis (`0` = all cores; default 4). Changing it in Settings takes effect after a few seconds |
 | `[voice] output` | Virtual microphone (`""` = auto-detect `CABLE Input` / `BlackHole`). While Volvex is running, the microphone and the AI's voice are continuously sent here |
 | `[voice] monitor` | Whether to also play the AI's voice to yourself (on the `[audio] speaker` speakers) |
+| `[voice] monitor_delay` | How many ms later you hear the AI's voice than the meeting does (0-1000, default 200), so that the meeting app's echo cancellation does not remove it |
 | `[voice] dir` | Location of VOICEVOX (`""` = `~/.volvex/voicevox`) |
 | `[voice.readings]` | Replacements applied before speech (e.g. `Claude = "クロード"`) |
 | `[wrap_up] instructions` | The wrap-up request text (`{title}`) |
